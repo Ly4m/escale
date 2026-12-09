@@ -60,6 +60,14 @@ _Avoid_: Current note, selected note, active note
 The learner's physical keyboard, plugged into the computer; the only instrument the app can hear.
 _Avoid_: Controller, device, KeyStep (a model, not the concept)
 
+**Synth**:
+The app's built-in sound engine: it turns note events into audio, with one timbre. French: *synthé*.
+_Avoid_: Sound engine, instrument, player
+
+**Voice**:
+One sounding note of the synth, from its key down until it falls silent. Playing the same note twice gives two voices. French: *voix*.
+_Avoid_: Channel, note (a note is a pitch, not a sound in progress), oscillator
+
 **Gear**:
 The learner's own physical instruments and machines, whether or not the app can hear them. French: *matos*.
 _Avoid_: Hardware, equipment, devices
