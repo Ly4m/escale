@@ -44,6 +44,14 @@ _Avoid_: Register; the Arturia/Yamaha numbering (the same key is C3) and the tra
 The on-screen 37-key piano keyboard. French: *clavier*.
 _Avoid_: Piano, keybed
 
+**Held note**:
+A note whose key is currently down. French: *note tenue*.
+_Avoid_: Pressed note, active note, note on
+
+**Last note played**:
+The most recent note to go down; it stays shown after its release, until another note goes down. French: *dernière note jouée*.
+_Avoid_: Current note, selected note, active note
+
 **MIDI keyboard**:
 The learner's physical keyboard, plugged into the computer; the only instrument the app can hear.
 _Avoid_: Controller, device, KeyStep (a model, not the concept)
