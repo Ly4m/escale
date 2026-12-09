@@ -149,7 +149,7 @@ impl Root {
     fn midi_played(&mut self, events: &[NoteEvent], cx: &mut Context<Self>) {
         for event in events {
             match *event {
-                NoteEvent::Down(note) => self.playing.key_down(Source::Midi, note),
+                NoteEvent::Down { note, .. } => self.playing.key_down(Source::Midi, note),
                 NoteEvent::Up(note) => self.playing.key_up(Source::Midi, note),
             }
         }
