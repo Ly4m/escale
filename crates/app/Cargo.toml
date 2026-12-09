@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-channel.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+midir.workspace = true
 theory = { path = "../theory" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit.workspace = true

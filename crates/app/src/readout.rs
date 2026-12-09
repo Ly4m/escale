@@ -5,7 +5,7 @@ use crate::theme::{self, Theme};
 
 const READOUT_HEIGHT: f32 = 132.;
 
-const HINT: &str = "Clique sur une touche";
+const HINT: &str = "Joue une note";
 
 const SOLFEGE_SIZE: f32 = 40.;
 const SOLFEGE_LINE_HEIGHT: f32 = 50.;

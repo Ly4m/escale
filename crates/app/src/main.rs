@@ -1,19 +1,29 @@
 //! eScale — learn music theory step by step.
 
+mod glow;
 mod keyboard_view;
+mod midi_input;
+mod picker;
+mod picker_view;
 mod playing;
 mod readout;
 mod theme;
 
+use std::time::Instant;
+
 use gpui::{
     App, Bounds, ColorSpace, Context, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent,
-    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, linear_color_stop,
-    linear_gradient, prelude::*, px, relative, size,
+    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
+    linear_color_stop, linear_gradient, prelude::*, px, relative, size,
 };
 use gpui_platform::application;
-use theory::Note;
+use theory::midi::NoteEvent;
+use theory::{Keyboard, Note};
 
-use crate::playing::{Mouse, Playing};
+use crate::glow::Glows;
+use crate::midi_input::Connection;
+use crate::picker::{Pick, Picker, PortId, Rescan};
+use crate::playing::{Mouse, Playing, Source};
 use crate::theme::{Theme, ThemeKind};
 
 const THEME_VARIABLE: &str = "ESCALE_THEME";
@@ -28,6 +38,13 @@ const WINDOW_MIN_SIZE: (f32, f32) = (900., 560.);
 
 const OUTER_MARGIN: f32 = 16.;
 
+const CLOSE_LIST_KEY: &str = "escape";
+
+struct MidiLink {
+    _listening: Task<()>,
+    _connection: Connection,
+}
+
 /// Root view of the window. In GPUI a view is an entity that implements
 /// `Render`; it is re-rendered whenever `cx.notify()` is called on it.
 struct Root {
@@ -35,8 +52,11 @@ struct Root {
     theme: ThemeKind,
     playing: Playing,
     mouse: Mouse,
-    /// Keeps the appearance observer alive for as long as the view.
+    glows: Glows,
+    picker: Picker,
+    midi: Option<MidiLink>,
     _appearance: Subscription,
+    _keystrokes: Subscription,
 }
 
 impl Root {
@@ -46,13 +66,109 @@ impl Root {
             root.theme = ThemeKind::select(root.forced_theme.as_deref(), window.appearance());
             cx.notify();
         });
+        // An observer rather than a key listener on an element: nothing in
+        // the window takes the keyboard focus, and observers hear every key.
+        let keystrokes = cx.observe_keystrokes(|root, event, _, cx| {
+            if event.keystroke.key == CLOSE_LIST_KEY {
+                root.close_port_list(cx);
+            }
+        });
         Self {
             forced_theme,
             theme,
             playing: Playing::default(),
             mouse: Mouse::default(),
+            glows: Glows::default(),
+            picker: Picker::new(midi_input::scan()),
+            midi: None,
             _appearance: appearance,
+            _keystrokes: keystrokes,
         }
+    }
+
+    fn open_port_list(&mut self, cx: &mut Context<Self>) {
+        self.picker.open_list();
+        cx.notify();
+    }
+
+    fn close_port_list(&mut self, cx: &mut Context<Self>) {
+        if self.picker.is_list_open() {
+            self.picker.close_list();
+            cx.notify();
+        }
+    }
+
+    fn pick_port(&mut self, id: &PortId, cx: &mut Context<Self>) {
+        if let Pick::Open(opening) = self.picker.pick(id) {
+            self.disconnect_midi();
+            match midi_input::open(&opening.port().id) {
+                Ok(connection) => {
+                    self.midi = Some(Self::listen_to(connection, cx));
+                    self.picker.opened(opening);
+                }
+                Err(error) => {
+                    let name = &opening.port().name;
+                    eprintln!("could not open the MIDI port {name:?}: {error}");
+                    self.picker.refused(opening, midi_input::scan());
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn rescan(&mut self, cx: &mut Context<Self>) {
+        if self.picker.rescanned(midi_input::scan()) == Rescan::Close {
+            self.disconnect_midi();
+        }
+        cx.notify();
+    }
+
+    fn disconnect_midi(&mut self) {
+        self.midi = None;
+        self.playing.release_all_midi();
+    }
+
+    fn listen_to(connection: Connection, cx: &mut Context<Self>) -> MidiLink {
+        let events = connection.events();
+        let listening = cx.spawn(async move |root, cx| {
+            while let Ok(first) = events.recv().await {
+                let mut pending = vec![first];
+                while let Ok(next) = events.try_recv() {
+                    pending.push(next);
+                }
+                let applied = root.update(cx, |root, cx| root.midi_played(&pending, cx));
+                if applied.is_err() {
+                    break;
+                }
+            }
+        });
+        MidiLink {
+            _listening: listening,
+            _connection: connection,
+        }
+    }
+
+    fn midi_played(&mut self, events: &[NoteEvent], cx: &mut Context<Self>) {
+        for event in events {
+            match *event {
+                NoteEvent::Down(note) => self.playing.key_down(Source::Midi, note),
+                NoteEvent::Up(note) => self.playing.key_up(Source::Midi, note),
+            }
+        }
+        cx.notify();
+    }
+
+    fn glows_follow_held_keys(&mut self, window: &Window) -> Instant {
+        let now = Instant::now();
+        let held_keys = self
+            .playing
+            .held_notes()
+            .filter(|note| Keyboard::KEYS_37.has_key(*note));
+        self.glows.follow(held_keys, now);
+        if self.glows.is_moving(now) {
+            window.request_animation_frame();
+        }
+        now
     }
 
     fn mouse_pressed(&mut self, note: Note, cx: &mut Context<Self>) {
@@ -94,6 +210,8 @@ impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme.theme();
         let panel_width = window.viewport_size().width - px(2. * OUTER_MARGIN);
+        let motion_allowed = !cx.reduce_motion();
+        let glowing_at = motion_allowed.then(|| self.glows_follow_held_keys(window));
         div()
             .relative()
             .size_full()
@@ -125,8 +243,16 @@ impl Render for Root {
                         &theme,
                         panel_width,
                         &self.playing,
+                        glowing_at.map(|now| (&self.glows, now)),
                         cx,
                     )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(OUTER_MARGIN))
+                    .right(px(OUTER_MARGIN))
+                    .child(picker_view::bar(&theme, &self.picker, cx)),
             )
     }
 }
@@ -172,9 +298,20 @@ fn forced_theme_from_env() -> Option<String> {
     valid.map(str::to_owned)
 }
 
+#[cfg(target_os = "macos")]
+fn system_reduces_motion_at_launch() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_reduces_motion_at_launch() -> bool {
+    false
+}
+
 fn main() {
     let forced_theme = forced_theme_from_env();
     application().run(move |cx: &mut App| {
+        cx.set_reduce_motion(system_reduces_motion_at_launch());
         if let Err(error) = cx.text_system().add_fonts(theme::embedded_fonts()) {
             eprintln!("could not load the embedded fonts: {error}");
         }

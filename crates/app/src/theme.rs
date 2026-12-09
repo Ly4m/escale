@@ -99,6 +99,11 @@ pub struct Theme {
     pub black_key: Hsla,
     pub key_border: Hsla,
     pub key_label: Hsla,
+    pub control: Hsla,
+    pub control_hover: Hsla,
+    pub control_text: Hsla,
+    pub menu: Hsla,
+    pub menu_hover: Hsla,
 }
 
 impl Theme {
@@ -114,6 +119,11 @@ impl Theme {
             black_key: hsl(260., 0.10, 0.13),
             key_border: hsla(40., 0.15, 0.45, 0.50),
             key_label: hsl(260., 0.08, 0.45),
+            control: hsla(220., 0.30, 0.98, 0.78),
+            control_hover: hsla(220., 0.30, 0.98, 0.92),
+            control_text: hsl(222., 0.45, 0.16),
+            menu: hsl(220., 0.30, 0.98),
+            menu_hover: hsl(216., 0.40, 0.91),
         }
     }
 
@@ -129,6 +139,11 @@ impl Theme {
             black_key: hsl(260., 0.10, 0.10),
             key_border: hsla(40., 0.15, 0.35, 0.50),
             key_label: hsl(260., 0.08, 0.42),
+            control: hsla(250., 0.25, 0.10, 0.55),
+            control_hover: hsla(250., 0.25, 0.10, 0.75),
+            control_text: hsl(40., 0.60, 0.95),
+            menu: hsl(250., 0.25, 0.14),
+            menu_hover: hsl(252., 0.25, 0.22),
         }
     }
 }
