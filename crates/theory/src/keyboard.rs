@@ -11,7 +11,6 @@ pub struct Keyboard {
     last: Note,
 }
 
-/// One key of a [`Keyboard`], with its place along the keyboard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Key {
     pub note: Note,
@@ -24,13 +23,11 @@ pub struct Key {
 
 impl Keyboard {
     /// The on-screen 37-key keyboard: Do3 (MIDI 48) to Do6 (MIDI 84).
-    /// Three octaves, plus the closing Do.
     pub const KEYS_37: Keyboard = Keyboard {
         first: Note::from_midi(48),
         last: Note::from_midi(84),
     };
 
-    /// Whether this keyboard has a key for `note`.
     pub fn has_key(&self, note: Note) -> bool {
         (self.first.midi()..=self.last.midi()).contains(&note.midi())
     }

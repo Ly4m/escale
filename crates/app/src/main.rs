@@ -66,8 +66,6 @@ impl Root {
             root.theme = ThemeKind::select(root.forced_theme.as_deref(), window.appearance());
             cx.notify();
         });
-        // An observer rather than a key listener on an element: nothing in
-        // the window takes the keyboard focus, and observers hear every key.
         let keystrokes = cx.observe_keystrokes(|root, event, _, cx| {
             if event.keystroke.key == CLOSE_LIST_KEY {
                 root.close_port_list(cx);

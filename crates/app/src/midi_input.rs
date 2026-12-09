@@ -66,9 +66,6 @@ pub fn open(id: &PortId) -> Result<Connection, OpenError> {
     })
 }
 
-/// Runs on the MIDI thread for every message of the port. It must never wait:
-/// the channel is unbounded, so `try_send` only fails once the receiving end
-/// is gone, and then the event has nowhere to go anyway.
 fn forward_note_event(_timestamp: u64, message: &[u8], events: &mut Sender<NoteEvent>) {
     if let Some(event) = midi::parse(message) {
         let _ = events.try_send(event);

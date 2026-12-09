@@ -1,9 +1,3 @@
-//! MIDI messages, as a MIDI keyboard sends them.
-//!
-//! A MIDI message is a status byte (what happened, and on which of the 16
-//! channels) followed by data bytes, each in 0..=127. Only two kinds matter
-//! here: a key going down (*note on*) and a key going up (*note off*).
-
 use crate::note::Note;
 
 const KIND_MASK: u8 = 0xF0;
@@ -12,7 +6,6 @@ const NOTE_OFF: u8 = 0x80;
 
 const NOTE_ON: u8 = 0x90;
 
-/// A key of a MIDI keyboard going down or up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoteEvent {
     Down(Note),
