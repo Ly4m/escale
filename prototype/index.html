@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Théorie pas à pas</title>
+<meta name="claude:search" content="Une petite appli pour apprendre la théorie musicale depuis zéro, en français. On clique sur un clavier de 37 touches ou sur un manche de guitare ou de ukulélé pour entendre les notes et voir où elles se trouvent, puis on s'entraîne avec un quiz. Style carnet coloré, chaque note a sa couleur. Cours de solfège interactif, entraîneur de notes, fretboard trainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, calm and friendly
+   IDEA a colour-coded practice notebook: each of the 12 notes owns a colour, the same on keys and frets
+   PICTURE the KeyStep 37 keyboard drawn large, with the guitar/ukulele neck under it lighting up in the same colours
+   COLOUR white ground, coral header field, ink black; twelve note hues as accents
+   TYPE Sora 700 + Inter
+   LAYOUT coral band with title and module path; note readout over full-width keyboard and neck; lessons, quiz and gear below; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141216);--ink:light-dark(#17151a,#f2eee8);--soft:light-dark(#5d5862,#b5aeb9);--panel:light-dark(#f6f3ef,#1f1b22);--line:light-dark(#e3ddd5,#352f39);--coral:light-dark(#ff7a59,#e2603f);--wk:light-dark(#fffdf9,#e9e4dc);--bk:#1d1a20;--wood:light-dark(#e9d9c2,#3a2f28);--dot:light-dark(#cdb796,#5a4a3e);--fret:light-dark(#a99a87,#7b6c60);--str:light-dark(#8a8178,#c9c0b4)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px);text-wrap:balance}
+h2{font-size:26px;margin-bottom:14px}
+h3{font-size:18px;margin-bottom:6px}
+p{margin:0 0 10px}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--coral);color:#17151a}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:end}
+.top p{font-size:17px;max-width:46ch;margin:10px 0 0}
+.path{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0;justify-content:flex-end}
+.path li{padding:8px 14px;border-radius:999px;border:1.5px solid #17151a;font-weight:600;font-size:14px;white-space:nowrap}
+.path li.on{background:#17151a;color:#fff}
+.path li span{font-weight:400;opacity:.7}
+.stage{padding-top:28px}
+.readout{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.big{display:flex;align-items:baseline;gap:14px}
+.big b{font:700 clamp(44px,7vw,72px)/1 Sora,sans-serif;letter-spacing:-.03em}
+.big i{font-style:normal;color:var(--soft);font-size:15px;line-height:1.4}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;color:var(--ink);font:600 14px Inter,sans-serif;padding:0 14px;min-height:38px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.fig{position:relative}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#kbw{height:210px}
+.neck{margin-top:22px}
+.neckhead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+.neckhead span{color:var(--soft);font-size:14px}
+.scroll{overflow-x:auto}
+#fbw{min-width:660px}
+svg text{font-family:Inter,sans-serif;pointer-events:none}
+.k,.cell{cursor:pointer}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column}
+.card p{color:var(--soft);font-size:15px}
+.card .btn{margin-top:auto;align-self:flex-start}
+.btn{border:1.5px solid var(--ink);background:none;color:var(--ink);font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;cursor:pointer}
+.btn.fill{background:var(--ink);color:var(--bg)}
+.btn:active{transform:translateY(1px)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:stretch}
+.quiz{text-align:center;justify-content:center;gap:12px;align-items:center}
+.ask{font:700 clamp(40px,6vw,64px)/1 Sora,sans-serif;min-height:1em}
+.fb{min-height:24px;font-weight:600}
+.stats{display:flex;gap:24px;justify-content:center;color:var(--soft);font-size:14px;flex-wrap:wrap}
+.stats b{color:var(--ink);font-size:20px;display:block;font-variant-numeric:tabular-nums}
+.gear{list-style:none;margin:0;padding:0}
+.gear li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.gear li:last-child{border:0}
+.gear input{width:22px;height:22px;margin-top:2px;accent-color:var(--coral);flex:none}
+.gear label{cursor:pointer}
+.gear em{font-style:normal;font-weight:600}
+.done label{color:var(--soft);text-decoration:line-through}
+.note{font-size:13px;color:var(--soft);margin-top:10px}
+@media(max-width:900px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.top .wrap{grid-template-columns:minmax(0,1fr)}.path{justify-content:flex-start}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}#kbw{height:170px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>Théorie pas à pas</h1>
+      <p>Module 1 : les notes. Clique sur une touche ou une case pour l'entendre et voir où elle se cache sur tes instruments.</p>
+    </div>
+    <ol class="path" aria-label="Parcours">
+      <li class="on">Les notes</li>
+      <li>Intervalles <span>bientôt</span></li>
+      <li>Gammes <span>bientôt</span></li>
+      <li>Accords <span>bientôt</span></li>
+      <li>Rythme <span>bientôt</span></li>
+    </ol>
+  </div>
+</header>
+
+<main>
+<section class="band stage">
+  <div class="wrap">
+    <div class="readout">
+      <div class="big"><b id="nm">La</b><i id="nmx">A · 220 Hz<br>touche blanche</i></div>
+      <div class="ctrls">
+        <div class="seg" role="group" aria-label="Noms des notes">
+          <button id="nLat" aria-pressed="true">Do Ré Mi</button><button id="nEng" aria-pressed="false">C D E</button>
+        </div>
+      </div>
+    </div>
+    <div class="fig" id="kbw"><svg id="kb" role="img" aria-label="Clavier de 37 touches, comme le KeyStep"></svg></div>
+    <div class="neck">
+      <div class="neckhead">
+        <div class="seg" role="group" aria-label="Instrument">
+          <button id="iG" aria-pressed="true">Guitare</button><button id="iU" aria-pressed="false">Ukulélé</button>
+        </div>
+        <span id="tun">Accordage standard : Mi La Ré Sol Si Mi (corde aiguë en haut, comme une tablature)</span>
+      </div>
+      <div class="scroll"><div class="fig" id="fbw"><svg id="fb" role="img" aria-label="Manche de l'instrument"></svg></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:8px">
+  <div class="wrap">
+    <h2>Quatre idées à comprendre</h2>
+    <div class="cols">
+      <div class="card"><h3>7 notes naturelles</h3><p>Do, Ré, Mi, Fa, Sol, La, Si, puis ça recommence. En anglais (et sur ton KeyStep et ton Circuit) : C D E F G A B. Ce sont les touches blanches.</p><button class="btn" data-demo="nat">Écouter</button></div>
+      <div class="card"><h3>Dièses et bémols</h3><p>Entre certaines notes il y a une note « entre deux » : les touches noires. Do♯ (dièse, un peu plus haut que Do) est la même note que Ré♭ (bémol, un peu plus bas que Ré).</p><button class="btn" data-demo="sharp">Écouter Do puis Do♯</button></div>
+      <div class="card"><h3>Demi-ton et ton</h3><p>Un demi-ton, c'est la touche juste à côté, ou une case de guitare. Un ton = deux demi-tons. Mi→Fa et Si→Do n'ont pas de touche noire entre elles : ce sont des demi-tons.</p><button class="btn" data-demo="semi">Demi-ton puis ton</button></div>
+      <div class="card"><h3>L'octave</h3><p>Après 12 demi-tons, on retombe sur la même note, plus aiguë : c'est l'octave. La fréquence double (La 220 Hz → La 440 Hz). Sur la guitare, c'est la case 12.</p><button class="btn" data-demo="oct">Écouter La et son octave</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:8px">
+  <div class="wrap two">
+    <div class="card quiz" id="quiz">
+      <h2 style="margin:0">Quiz : trouve la note</h2>
+      <div class="seg" role="group" aria-label="Où répondre">
+        <button id="qK" aria-pressed="true">Sur le clavier</button><button id="qF" aria-pressed="false">Sur le manche</button>
+      </div>
+      <div class="ask" id="ask">?</div>
+      <div class="fb" id="qfb" aria-live="polite">Appuie sur Commencer, puis clique la note demandée.</div>
+      <div class="stats"><div><b id="sOk">0</b>justes</div><div><b id="sAll">0</b>essais</div><div><b id="sRun">0</b>série</div><div><b id="sBest">0</b>record</div></div>
+      <button class="btn fill" id="qGo">Commencer</button>
+    </div>
+    <div class="card">
+      <h2>À faire sur ton matos</h2>
+      <ul class="gear" id="gear"></ul>
+      <p class="note">Tes cases cochées et ton record restent dans ce navigateur.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const LAT=['Do','Do♯','Ré','Ré♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
+const LATB=['','Ré♭','','Mi♭','','','Sol♭','','La♭','','Si♭',''];
+const ENG=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const ENGB=['','D♭','','E♭','','','G♭','','A♭','','B♭',''];
+const BLACK=[1,3,6,8,10];
+const INST={
+  g:{strings:[64,59,55,50,45,40],tun:'Accordage standard : Mi La Ré Sol Si Mi (corde aiguë en haut, comme une tablature)'},
+  u:{strings:[69,64,60,67],tun:'Accordage standard : Sol Do Mi La. Le Sol est aigu (accord « rentrant ») ; corde La en haut, comme une tablature'}
+};
+const GEAR=[
+  ['u1','Ukulélé','nomme tes 4 cordes à vide : Sol, Do, Mi, La (G C E A). Clique-les sur le manche ukulélé pour comparer avec le son de ton instrument.'],
+  ['g1','Guitare','les 6 cordes à vide, de la plus grave à la plus aiguë : Mi La Ré Sol Si Mi (E A D G B E).'],
+  ['g2','Guitare','sur la corde de La, joue case par case de 0 à 12 en disant chaque note à voix haute. À la case 12, tu retombes sur La.'],
+  ['k1','KeyStep','repère les groupes de 2 et de 3 touches noires. Le Do est toujours juste à gauche du groupe de 2.'],
+  ['k2','KeyStep','joue toutes les touches blanches d\'un Do au Do suivant. Bravo : c\'est la gamme de Do majeur (on en reparle au module 3).'],
+  ['c1','Circuit Tracks','dans la vue des gammes (Scales), choisis Chromatic : les pads montrent alors les 12 notes. Reviens ensuite à Natural Minor.'],
+  ['c2','Circuit Tracks','sur une piste synthé, joue un La, puis monte d\'une octave avec la flèche Octave et rejoue-le. Même note, plus aiguë.']
+];
+const store={get(k,d){try{const v=localStorage.getItem('tpap:'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('tpap:'+k,JSON.stringify(v))}catch(e){}}};
+
+let names=store.get('names','lat'), inst=store.get('inst','g'), sel=57;
+let quiz={on:false,mode:'k',target:null,ok:0,all:0,run:0,best:store.get('best',0)};
+const $=id=>document.getElementById(id);
+const pc=m=>((m%12)+12)%12;
+const nameOf=m=>(names==='lat'?LAT:ENG)[pc(m)];
+const altOf=m=>(names==='lat'?LATB:ENGB)[pc(m)];
+const hue=p=>`hsl(${(p*30+8)%360} 72% 56%)`;
+const freq=m=>440*2**((m-69)/12);
+
+/* --- son --- */
+let ac=null,out=null;
+function audio(){
+  if(ac) return ac;
+  try{
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    out=ac.createGain();out.gain.value=.5;
+    const dl=ac.createDelay();dl.delayTime.value=.32;const fbk=ac.createGain();fbk.gain.value=.28;const wet=ac.createGain();wet.gain.value=.22;
+    out.connect(ac.destination);out.connect(dl);dl.connect(fbk);fbk.connect(dl);dl.connect(wet);wet.connect(ac.destination);
+  }catch(e){ac=null}
+  return ac;
+}
+function play(m,when=0,dur=1.6){
+  const a=audio(); if(!a) return;
+  if(a.state==='suspended') a.resume();
+  const t=a.currentTime+when, f=freq(m);
+  const g=a.createGain(), lp=a.createBiquadFilter();
+  lp.type='lowpass';lp.frequency.setValueAtTime(Math.min(4000,f*6),t);lp.frequency.exponentialRampToValueAtTime(Math.max(300,f*1.5),t+dur);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+.012);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  [['triangle',0,1],['sine',0,.6],['sawtooth',7,.08]].forEach(([type,det,vol])=>{
+    const o=a.createOscillator(),v=a.createGain();o.type=type;o.frequency.value=f;o.detune.value=det;v.gain.value=vol;
+    o.connect(v);v.connect(lp);o.start(t);o.stop(t+dur+.05);
+  });
+  lp.connect(g);g.connect(out);
+}
+const seq=(ms,gap=.42)=>ms.forEach((m,i)=>play(m,i*gap));
+
+/* --- clavier --- */
+const kb=$('kb');
+function drawKb(){
+  const W=kb.clientWidth,H=kb.clientHeight; if(!W) return;
+  const lo=W>=720?48:W>=440?48:60, hi=W>=720?84:W>=440?72:72;
+  const whites=[];for(let m=lo;m<=hi;m++) if(!BLACK.includes(pc(m))) whites.push(m);
+  const ww=W/whites.length, bw=ww*.6, bh=H*.62;
+  let s='';
+  whites.forEach((m,i)=>{
+    const p=pc(m), hit=p===pc(sel), x=i*ww;
+    s+=`<rect class="k" data-m="${m}" x="${x+1}" y="1" width="${ww-2}" height="${H-2}" rx="5" fill="${hit?hue(p):'var(--wk)'}" stroke="var(--line)" stroke-width="1.5"/>`;
+    if(m===sel) s+=`<rect x="${x+ww*.25}" y="${H-10}" width="${ww*.5}" height="4" rx="2" fill="#17151a"/>`;
+    if(ww>=24||p===0) s+=`<text x="${x+ww/2}" y="${H-18}" text-anchor="middle" font-size="${ww>=34?13:11}" font-weight="${p===0?700:500}" fill="${hit?'#17151a':'#6b6570'}">${nameOf(m)}${p===0&&ww>=34?Math.floor(m/12)-1:''}</text>`;
+  });
+  whites.forEach((m,i)=>{
+    const b=m+1; if(b>hi||!BLACK.includes(pc(b))) return;
+    const p=pc(b), hit=p===pc(sel), x=(i+1)*ww-bw/2;
+    s+=`<rect class="k" data-m="${b}" x="${x}" y="0" width="${bw}" height="${bh}" rx="4" fill="${hit?hue(p):'var(--bk)'}" stroke="${hit?'#17151a':'none'}"/>`;
+    if(b===sel) s+=`<rect x="${x+bw*.2}" y="${bh-10}" width="${bw*.6}" height="4" rx="2" fill="#fff"/>`;
+  });
+  kb.innerHTML=s;
+}
+
+/* --- manche --- */
+const fb=$('fb'), FR=12;
+function drawFb(){
+  const st=INST[inst].strings, W=fb.clientWidth;
+  const rowH=38, top=26, H=top+rowH*st.length+8;
+  fb.parentNode.style.height=H+'px';
+  const open=56, nut=open, L=W-nut-12;
+  const fx=f=>nut+L*(1-2**(-f/12))/(1-2**(-FR/12));
+  let s='';
+  for(let f=1;f<=FR;f++) s+=`<text x="${(fx(f-1)+fx(f))/2}" y="16" text-anchor="middle" font-size="12" fill="var(--soft)">${f}</text>`;
+  const y0=top, y1=top+rowH*(st.length-1)+rowH;
+  s+=`<rect x="${nut}" y="${y0}" width="${L}" height="${y1-y0}" rx="3" fill="var(--wood)"/>`;
+  [3,5,7,9].forEach(f=>s+=`<circle cx="${(fx(f-1)+fx(f))/2}" cy="${(y0+y1)/2}" r="6" fill="var(--dot)"/>`);
+  [-1,1].forEach(d=>s+=`<circle cx="${(fx(11)+fx(12))/2}" cy="${(y0+y1)/2+d*rowH*.9}" r="6" fill="var(--dot)"/>`);
+  for(let f=1;f<=FR;f++) s+=`<line x1="${fx(f)}" x2="${fx(f)}" y1="${y0}" y2="${y1}" stroke="var(--fret)" stroke-width="2"/>`;
+  s+=`<rect x="${nut-4}" y="${y0}" width="6" height="${y1-y0}" fill="var(--ink)"/>`;
+  st.forEach((om,i)=>{
+    const y=y0+rowH*i+rowH/2;
+    s+=`<line x1="${nut-26}" x2="${nut+L}" y1="${y}" y2="${y}" stroke="var(--str)" stroke-width="${1+(inst==='g'?i*.35:.8)}"/>`;
+    for(let f=0;f<=FR;f++){
+      const m=om+f, x0=f===0?4:fx(f-1), x1=f===0?nut-4:fx(f), cx=(x0+x1)/2;
+      s+=`<rect class="cell" data-m="${m}" x="${x0}" y="${y-rowH/2}" width="${x1-x0}" height="${rowH}" fill="transparent"/>`;
+      if(pc(m)===pc(sel)){
+        s+=`<circle cx="${cx}" cy="${y}" r="14" fill="${hue(pc(m))}" stroke="${m===sel?'var(--ink)':'none'}" stroke-width="3" pointer-events="none"/>`;
+        s+=`<text x="${cx}" y="${y+4}" text-anchor="middle" font-size="${nameOf(m).length>3?9.5:11}" font-weight="700" fill="#17151a">${nameOf(m)}</text>`;
+      } else if(f===0){
+        s+=`<text x="${cx}" y="${y+4}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--soft)">${nameOf(m)}</text>`;
+      }
+    }
+  });
+  fb.innerHTML=s;
+}
+
+function readout(){
+  const p=pc(sel), alt=altOf(sel), other=(names==='lat'?ENG:LAT)[p];
+  $('nm').textContent=nameOf(sel)+(alt?' / '+alt:'');
+  $('nm').style.color=hue(p);
+  $('nmx').innerHTML=`${other} · ${Math.round(freq(sel))} Hz<br>${BLACK.includes(p)?'touche noire':'touche blanche'}`;
+}
+const render=()=>{drawKb();drawFb();readout()};
+
+/* --- quiz --- */
+function stats(){$('sOk').textContent=quiz.ok;$('sAll').textContent=quiz.all;$('sRun').textContent=quiz.run;$('sBest').textContent=quiz.best}
+function nextQ(){
+  let t;do{t=Math.floor(Math.random()*12)}while(t===quiz.target);
+  quiz.target=t;$('ask').textContent=(names==='lat'?LAT:ENG)[t];$('ask').style.color=hue(t);
+  $('qfb').textContent=quiz.mode==='k'?'Clique cette note sur le clavier (n\'importe quelle octave).':'Clique cette note sur le manche (n\'importe quelle case).';
+}
+function answer(m,src){
+  if(!quiz.on||src!==quiz.mode) return;
+  quiz.all++;
+  if(pc(m)===quiz.target){quiz.ok++;quiz.run++;if(quiz.run>quiz.best){quiz.best=quiz.run;store.set('best',quiz.best)}$('qfb').textContent='Juste !';stats();setTimeout(nextQ,750)}
+  else{quiz.run=0;$('qfb').textContent=`Non, ça c'est ${nameOf(m)}. Réessaie.`;stats()}
+}
+function pick(e,src){
+  const el=e.target.closest('[data-m]'); if(!el) return;
+  const m=+el.dataset.m; sel=m; play(m); render(); answer(m,src);
+}
+kb.addEventListener('click',e=>pick(e,'k'));
+fb.addEventListener('click',e=>pick(e,'f'));
+
+function seg(a,b,on){$(a).setAttribute('aria-pressed',on);$(b).setAttribute('aria-pressed',!on)}
+function setNames(n){names=n;store.set('names',n);seg('nLat','nEng',n==='lat');render();if(quiz.on&&quiz.target!==null){$('ask').textContent=(n==='lat'?LAT:ENG)[quiz.target]}}
+function setInst(i){inst=i;store.set('inst',i);seg('iG','iU',i==='g');$('tun').textContent=INST[i].tun;drawFb()}
+$('nLat').onclick=()=>setNames('lat');$('nEng').onclick=()=>setNames('eng');
+$('iG').onclick=()=>setInst('g');$('iU').onclick=()=>setInst('u');
+$('qK').onclick=()=>{quiz.mode='k';seg('qK','qF',true);if(quiz.on)nextQ()};
+$('qF').onclick=()=>{quiz.mode='f';seg('qK','qF',false);if(quiz.on)nextQ()};
+$('qGo').onclick=()=>{
+  quiz.on=!quiz.on;$('qGo').textContent=quiz.on?'Arrêter':'Commencer';
+  if(quiz.on){quiz.ok=quiz.all=quiz.run=0;stats();nextQ();audio()}else{$('ask').textContent='?';$('ask').style.color='';$('qfb').textContent='Pause. Ton record est gardé.'}
+};
+
+const DEMOS={nat:()=>seq([60,62,64,65,67,69,71,72]),sharp:()=>{seq([60,61],.7);sel=61;render()},semi:()=>{seq([64,65],.55);setTimeout(()=>seq([60,62],.55),1300);sel=65;render()},oct:()=>{seq([57,69],.8);sel=69;render()}};
+document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>DEMOS[b.dataset.demo]());
+
+/* --- matos --- */
+const done=store.get('gear',{});
+$('gear').innerHTML=GEAR.map(([id,who,txt])=>`<li class="${done[id]?'done':''}"><input type="checkbox" id="g-${id}" ${done[id]?'checked':''}><label for="g-${id}"><em>${who}</em> : ${txt}</label></li>`).join('');
+$('gear').addEventListener('change',e=>{const id=e.target.id.slice(2);done[id]=e.target.checked;store.set('gear',done);e.target.parentNode.classList.toggle('done',e.target.checked)});
+
+seg('nLat','nEng',names==='lat');seg('iG','iU',inst==='g');$('tun').textContent=INST[inst].tun;stats();
+const ro=new ResizeObserver(()=>{drawKb();drawFb()});ro.observe(kb);ro.observe(fb);
+render();
+}
+</script>
+</body>
+</html>
