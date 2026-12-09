@@ -5,6 +5,7 @@
 //! "Notes" module needs.
 
 mod keyboard;
+pub mod midi;
 mod neck;
 mod note;
 

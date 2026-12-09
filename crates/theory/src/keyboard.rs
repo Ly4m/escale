@@ -30,6 +30,11 @@ impl Keyboard {
         last: Note::from_midi(84),
     };
 
+    /// Whether this keyboard has a key for `note`.
+    pub fn has_key(&self, note: Note) -> bool {
+        (self.first.midi()..=self.last.midi()).contains(&note.midi())
+    }
+
     /// Every key, lowest note first.
     pub fn keys(&self) -> impl Iterator<Item = Key> + use<> {
         let mut whites_before = 0u8;
@@ -86,6 +91,13 @@ mod tests {
     fn thirty_seven_keys_lowest_first() {
         let midi: Vec<u8> = keys().iter().map(|key| key.note.midi()).collect();
         assert_eq!(midi, (48..=84).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn has_a_key_for_its_own_notes_only() {
+        assert!(keys().iter().all(|key| Keyboard::KEYS_37.has_key(key.note)));
+        assert!(!Keyboard::KEYS_37.has_key(Note::from_midi(47)));
+        assert!(!Keyboard::KEYS_37.has_key(Note::from_midi(85)));
     }
 
     #[test]
