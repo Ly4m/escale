@@ -2,11 +2,7 @@ use std::collections::BTreeSet;
 
 use theory::Note;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
-    Mouse,
-    Midi,
-}
+pub use synth::Source;
 
 #[derive(Debug, Default)]
 pub struct Playing {
@@ -69,6 +65,12 @@ impl Playing {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyChanges {
+    pub released: Option<Note>,
+    pub pressed: Option<Note>,
+}
+
 #[derive(Debug, Default)]
 pub struct Mouse {
     began_on_key: bool,
@@ -76,37 +78,44 @@ pub struct Mouse {
 }
 
 impl Mouse {
-    pub fn press(&mut self, note: Note, playing: &mut Playing) {
+    pub fn press(&mut self, note: Note, playing: &mut Playing) -> KeyChanges {
         self.began_on_key = true;
-        self.hold(Some(note), playing);
+        self.hold(Some(note), playing)
     }
 
-    pub fn drag_to(&mut self, note: Option<Note>, playing: &mut Playing) {
+    pub fn drag_to(&mut self, note: Option<Note>, playing: &mut Playing) -> KeyChanges {
         if self.began_on_key {
-            self.hold(note, playing);
+            self.hold(note, playing)
+        } else {
+            KeyChanges::default()
         }
     }
 
-    pub fn release(&mut self, playing: &mut Playing) {
+    pub fn release(&mut self, playing: &mut Playing) -> KeyChanges {
         self.began_on_key = false;
-        self.hold(None, playing);
+        self.hold(None, playing)
     }
 
     pub fn is_playing(&self) -> bool {
         self.began_on_key
     }
 
-    fn hold(&mut self, note: Option<Note>, playing: &mut Playing) {
+    fn hold(&mut self, note: Option<Note>, playing: &mut Playing) -> KeyChanges {
         if self.note == note {
-            return;
+            return KeyChanges::default();
         }
-        if let Some(previous) = self.note {
+        let released = self.note;
+        if let Some(previous) = released {
             playing.key_up(Source::Mouse, previous);
         }
         if let Some(next) = note {
             playing.key_down(Source::Mouse, next);
         }
         self.note = note;
+        KeyChanges {
+            released,
+            pressed: note,
+        }
     }
 }
 
@@ -116,6 +125,79 @@ mod tests {
 
     fn note(midi: u8) -> Note {
         Note::from_midi(midi)
+    }
+
+    fn down(midi: u8) -> KeyChanges {
+        KeyChanges {
+            released: None,
+            pressed: Some(note(midi)),
+        }
+    }
+
+    fn up(midi: u8) -> KeyChanges {
+        KeyChanges {
+            released: Some(note(midi)),
+            pressed: None,
+        }
+    }
+
+    #[test]
+    fn pressing_a_key_reports_a_key_down() {
+        let (mut mouse, mut playing) = (Mouse::default(), Playing::default());
+        assert_eq!(mouse.press(note(60), &mut playing), down(60));
+    }
+
+    #[test]
+    fn dragging_to_another_key_reports_the_key_up_then_the_key_down() {
+        let (mut mouse, mut playing) = (Mouse::default(), Playing::default());
+        mouse.press(note(60), &mut playing);
+        assert_eq!(
+            mouse.drag_to(Some(note(62)), &mut playing),
+            KeyChanges {
+                released: Some(note(60)),
+                pressed: Some(note(62)),
+            }
+        );
+    }
+
+    #[test]
+    fn dragging_within_a_key_reports_nothing() {
+        let (mut mouse, mut playing) = (Mouse::default(), Playing::default());
+        mouse.press(note(60), &mut playing);
+        assert_eq!(
+            mouse.drag_to(Some(note(60)), &mut playing),
+            KeyChanges::default()
+        );
+    }
+
+    #[test]
+    fn dragging_off_the_keys_reports_a_key_up() {
+        let (mut mouse, mut playing) = (Mouse::default(), Playing::default());
+        mouse.press(note(60), &mut playing);
+        assert_eq!(mouse.drag_to(None, &mut playing), up(60));
+    }
+
+    #[test]
+    fn releasing_the_button_reports_a_key_up() {
+        let (mut mouse, mut playing) = (Mouse::default(), Playing::default());
+        mouse.press(note(60), &mut playing);
+        assert_eq!(mouse.release(&mut playing), up(60));
+    }
+
+    #[test]
+    fn dragging_after_the_release_or_from_outside_the_keys_reports_nothing() {
+        let (mut mouse, mut playing) = (Mouse::default(), Playing::default());
+        assert_eq!(
+            mouse.drag_to(Some(note(60)), &mut playing),
+            KeyChanges::default()
+        );
+        mouse.press(note(60), &mut playing);
+        mouse.release(&mut playing);
+        assert_eq!(
+            mouse.drag_to(Some(note(62)), &mut playing),
+            KeyChanges::default()
+        );
+        assert_eq!(mouse.release(&mut playing), KeyChanges::default());
     }
 
     #[test]

@@ -1183,6 +1183,7 @@ dependencies = [
  "gpui_platform",
  "midir",
  "objc2-app-kit 0.3.2",
+ "synth",
  "theory",
 ]
 

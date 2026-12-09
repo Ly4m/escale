@@ -11,6 +11,7 @@ crossbeam-queue.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 midir.workspace = true
+synth = { path = "../synth" }
 theory = { path = "../theory" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
