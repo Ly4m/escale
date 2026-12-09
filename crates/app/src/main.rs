@@ -1,34 +1,184 @@
 //! eScale — learn music theory step by step.
-//!
-//! Step 0: an empty window, to prove the GPUI toolchain builds and runs here.
+
+mod keyboard_view;
+mod playing;
+mod readout;
+mod theme;
 
 use gpui::{
-    App, Bounds, Context, TitlebarOptions, Window, WindowBounds, WindowOptions, div, prelude::*,
-    px, rgb, size,
+    App, Bounds, ColorSpace, Context, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent,
+    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, linear_color_stop,
+    linear_gradient, prelude::*, px, relative, size,
 };
 use gpui_platform::application;
+use theory::Note;
+
+use crate::playing::{Mouse, Playing};
+use crate::theme::{Theme, ThemeKind};
+
+const THEME_VARIABLE: &str = "ESCALE_THEME";
+
+const UPPER_SKY_HEIGHT_RATIO: f32 = 0.55;
+
+const TOP_TO_BOTTOM_DEGREES: f32 = 180.;
+
+const WINDOW_SIZE: (f32, f32) = (1100., 720.);
+
+const WINDOW_MIN_SIZE: (f32, f32) = (900., 560.);
+
+const OUTER_MARGIN: f32 = 16.;
 
 /// Root view of the window. In GPUI a view is an entity that implements
 /// `Render`; it is re-rendered whenever `cx.notify()` is called on it.
-struct Root;
+struct Root {
+    forced_theme: Option<String>,
+    theme: ThemeKind,
+    playing: Playing,
+    mouse: Mouse,
+    /// Keeps the appearance observer alive for as long as the view.
+    _appearance: Subscription,
+}
 
-impl Render for Root {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .justify_center()
-            .items_center()
-            .bg(rgb(0x1b1f4b))
-            .text_color(rgb(0xffffff))
-            .text_3xl()
-            .child("eScale")
+impl Root {
+    fn new(forced_theme: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let theme = ThemeKind::select(forced_theme.as_deref(), window.appearance());
+        let appearance = cx.observe_window_appearance(window, |root, window, cx| {
+            root.theme = ThemeKind::select(root.forced_theme.as_deref(), window.appearance());
+            cx.notify();
+        });
+        Self {
+            forced_theme,
+            theme,
+            playing: Playing::default(),
+            mouse: Mouse::default(),
+            _appearance: appearance,
+        }
+    }
+
+    fn mouse_pressed(&mut self, note: Note, cx: &mut Context<Self>) {
+        self.mouse.press(note, &mut self.playing);
+        cx.notify();
+    }
+
+    fn mouse_moved_over_key(&mut self, event: &MouseMoveEvent, note: Note, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        self.mouse_moved(event, Some(note), cx);
+    }
+
+    fn mouse_moved_off_keys(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        self.mouse_moved(event, None, cx);
+    }
+
+    fn mouse_moved(&mut self, event: &MouseMoveEvent, over: Option<Note>, cx: &mut Context<Self>) {
+        if !self.mouse.is_playing() {
+            return;
+        }
+        let release_was_missed = !event.dragging();
+        if release_was_missed {
+            self.mouse.release(&mut self.playing);
+        } else {
+            self.mouse.drag_to(over, &mut self.playing);
+        }
+        cx.notify();
+    }
+
+    fn mouse_released(&mut self, cx: &mut Context<Self>) {
+        if self.mouse.is_playing() {
+            self.mouse.release(&mut self.playing);
+            cx.notify();
+        }
     }
 }
 
+impl Render for Root {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme.theme();
+        let panel_width = window.viewport_size().width - px(2. * OUTER_MARGIN);
+        div()
+            .relative()
+            .size_full()
+            .on_mouse_move(cx.listener(|root, event, _, cx| root.mouse_moved_off_keys(event, cx)))
+            // The release, wherever it happens. Two listeners, because each
+            // only hears part of it: the first when the pointer is over this
+            // view, the second when it is not, that is over a black key
+            // (which occludes everything behind it) or outside the window.
+            .capture_any_mouse_up(cx.listener(|root, event: &MouseUpEvent, _, cx| {
+                if event.button == MouseButton::Left {
+                    root.mouse_released(cx);
+                }
+            }))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|root, _, _, cx| root.mouse_released(cx)),
+            )
+            .child(sky(&theme))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .items_center()
+                    .child(readout::readout(&theme, self.playing.last_played()))
+                    .child(keyboard_view::keyboard(
+                        &theme,
+                        panel_width,
+                        &self.playing,
+                        cx,
+                    )),
+            )
+    }
+}
+
+fn sky(theme: &Theme) -> impl IntoElement {
+    let layer = |from: Hsla, to: Hsla| {
+        linear_gradient(
+            TOP_TO_BOTTOM_DEGREES,
+            linear_color_stop(from, 0.),
+            linear_color_stop(to, 1.),
+        )
+        .color_space(ColorSpace::Oklab)
+    };
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .w_full()
+                .h(relative(UPPER_SKY_HEIGHT_RATIO))
+                .bg(layer(theme.sky_zenith, theme.sky_middle)),
+        )
+        .child(
+            div()
+                .w_full()
+                .flex_1()
+                .bg(layer(theme.sky_middle, theme.sky_horizon)),
+        )
+}
+
+fn forced_theme_from_env() -> Option<String> {
+    let value = std::env::var_os(THEME_VARIABLE)?;
+    let valid = value
+        .to_str()
+        .filter(|unicode| ThemeKind::forced_by(unicode).is_some());
+    if valid.is_none() {
+        eprintln!(
+            "{THEME_VARIABLE}={value:?} ignored: expected `light` or `dark`, following the system"
+        );
+    }
+    valid.map(str::to_owned)
+}
+
 fn main() {
-    application().run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1100.), px(720.)), cx);
+    let forced_theme = forced_theme_from_env();
+    application().run(move |cx: &mut App| {
+        if let Err(error) = cx.text_system().add_fonts(theme::embedded_fonts()) {
+            eprintln!("could not load the embedded fonts: {error}");
+        }
+        let bounds = Bounds::centered(None, size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -36,9 +186,10 @@ fn main() {
                     title: Some("eScale".into()),
                     ..Default::default()
                 }),
+                window_min_size: Some(size(px(WINDOW_MIN_SIZE.0), px(WINDOW_MIN_SIZE.1))),
                 ..Default::default()
             },
-            |_, cx| cx.new(|_| Root),
+            |window, cx| cx.new(|cx| Root::new(forced_theme, window, cx)),
         )
         // `open_window` returns a `Task`: detach it and log if opening fails.
         .detach_and_log_err(cx);
