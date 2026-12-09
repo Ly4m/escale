@@ -30,9 +30,9 @@
 ## Sandbox
 
 ```sh
-command -v cc >/dev/null && command -v curl >/dev/null || { apt-get update && apt-get install -y build-essential curl git; }
+command -v cc >/dev/null && command -v curl >/dev/null || { sudo apt-get update && sudo apt-get install -y build-essential curl git; }
 command -v cargo >/dev/null || [ -x "$HOME/.cargo/bin/cargo" ] || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -c clippy,rustfmt
-command -v cargo >/dev/null || ln -sf "$HOME"/.cargo/bin/* /usr/local/bin/
+command -v cargo >/dev/null || sudo ln -sf "$HOME"/.cargo/bin/* /usr/local/bin/
 ```
 
 This prepares the three checks that run on any OS (formatting, theory tests, theory lint).
@@ -41,6 +41,7 @@ This prepares the three checks that run on any OS (formatting, theory tests, the
 
 - **Workspace-wide checks are advisory.** They are not enforced by the runner; the maintainer runs them locally on macOS before each commit.
 - **Workspace-wide checks need macOS.** `crates/app` builds GPUI, whose Linux backend needs system libraries that this guide does not install; building it in the Linux sandbox is unverified. If those rows become mandatory, run with `--no-sandbox` on macOS or add the Linux packages to the Sandbox script.
-- **Sandbox script not run.** It assumes a Debian-based image running as root with `/usr/local/bin` on `PATH`.
+- **The sandbox needs network access to Rust's hosts.** Its policy refuses them by default; allow them once: `sbx policy allow network --sandbox <sandbox name> sh.rustup.rs,static.rust-lang.org,index.crates.io,static.crates.io`.
+- **The Sandbox script assumes a Debian-based image**, a user with passwordless `sudo`, and `/usr/local/bin` on `PATH`.
 - **No Rust toolchain pin.** The sandbox installs current stable; add a `rust-toolchain.toml` to make it reproducible.
 - **The app cannot be exercised in a sandbox.** It needs a display, an audio device and a MIDI keyboard; only compilation and unit tests are checkable.
