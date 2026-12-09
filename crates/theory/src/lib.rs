@@ -4,8 +4,8 @@
 //! hand in a lesson. Scope grows with the modules: for now, only what the
 //! "Notes" module needs.
 
-mod fretboard;
+mod neck;
 mod note;
 
-pub use fretboard::{Position, Tuning};
+pub use neck::{Position, Tuning};
 pub use note::{Notation, Note, PitchClass};
