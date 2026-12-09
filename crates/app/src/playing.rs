@@ -2,9 +2,16 @@ use std::collections::BTreeSet;
 
 use theory::Note;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Mouse,
+    Midi,
+}
+
 #[derive(Debug, Default)]
 pub struct Playing {
-    held: BTreeSet<Note>,
+    held_by_mouse: BTreeSet<Note>,
+    held_over_midi: BTreeSet<Note>,
     last_played: Option<Note>,
 }
 
@@ -17,17 +24,25 @@ pub enum KeyLook {
 }
 
 impl Playing {
-    pub fn key_down(&mut self, note: Note) {
-        self.held.insert(note);
+    pub fn key_down(&mut self, source: Source, note: Note) {
+        self.held_by(source).insert(note);
         self.last_played = Some(note);
     }
 
-    pub fn key_up(&mut self, note: Note) {
-        self.held.remove(&note);
+    pub fn key_up(&mut self, source: Source, note: Note) {
+        self.held_by(source).remove(&note);
+    }
+
+    pub fn release_all_midi(&mut self) {
+        self.held_over_midi.clear();
     }
 
     pub fn is_held(&self, note: Note) -> bool {
-        self.held.contains(&note)
+        self.held_by_mouse.contains(&note) || self.held_over_midi.contains(&note)
+    }
+
+    pub fn held_notes(&self) -> impl Iterator<Item = Note> {
+        self.held_by_mouse.union(&self.held_over_midi).copied()
     }
 
     pub fn last_played(&self) -> Option<Note> {
@@ -43,6 +58,13 @@ impl Playing {
             KeyLook::Attenuated
         } else {
             KeyLook::Resting
+        }
+    }
+
+    fn held_by(&mut self, source: Source) -> &mut BTreeSet<Note> {
+        match source {
+            Source::Mouse => &mut self.held_by_mouse,
+            Source::Midi => &mut self.held_over_midi,
         }
     }
 }
@@ -79,10 +101,10 @@ impl Mouse {
             return;
         }
         if let Some(previous) = self.note {
-            playing.key_up(previous);
+            playing.key_up(Source::Mouse, previous);
         }
         if let Some(next) = note {
-            playing.key_down(next);
+            playing.key_down(Source::Mouse, next);
         }
         self.note = note;
     }
@@ -107,7 +129,7 @@ mod tests {
     #[test]
     fn key_down_holds_the_note_and_makes_it_the_last_played() {
         let mut playing = Playing::default();
-        playing.key_down(note(69));
+        playing.key_down(Source::Mouse, note(69));
         assert!(playing.is_held(note(69)));
         assert_eq!(playing.last_played(), Some(note(69)));
     }
@@ -115,8 +137,8 @@ mod tests {
     #[test]
     fn key_up_releases_the_note_and_keeps_it_as_the_last_played() {
         let mut playing = Playing::default();
-        playing.key_down(note(69));
-        playing.key_up(note(69));
+        playing.key_down(Source::Mouse, note(69));
+        playing.key_up(Source::Mouse, note(69));
         assert!(!playing.is_held(note(69)));
         assert_eq!(playing.last_played(), Some(note(69)));
     }
@@ -124,8 +146,8 @@ mod tests {
     #[test]
     fn a_second_key_down_replaces_the_last_played() {
         let mut playing = Playing::default();
-        playing.key_down(note(69));
-        playing.key_down(note(61));
+        playing.key_down(Source::Mouse, note(69));
+        playing.key_down(Source::Mouse, note(61));
         assert_eq!(playing.last_played(), Some(note(61)));
         assert!(playing.is_held(note(69)));
         assert!(playing.is_held(note(61)));
@@ -134,9 +156,9 @@ mod tests {
     #[test]
     fn a_key_looks_held_then_last_played_then_attenuated_then_resting() {
         let mut playing = Playing::default();
-        playing.key_down(note(69));
+        playing.key_down(Source::Mouse, note(69));
         assert_eq!(playing.look(note(69)), KeyLook::Held);
-        playing.key_up(note(69));
+        playing.key_up(Source::Mouse, note(69));
         assert_eq!(playing.look(note(69)), KeyLook::LastPlayed);
         assert_eq!(playing.look(note(81)), KeyLook::Attenuated);
         assert_eq!(playing.look(note(57)), KeyLook::Attenuated);
@@ -146,8 +168,8 @@ mod tests {
     #[test]
     fn a_key_still_held_looks_held_after_another_note_is_played() {
         let mut playing = Playing::default();
-        playing.key_down(note(69));
-        playing.key_down(note(61));
+        playing.key_down(Source::Mouse, note(69));
+        playing.key_down(Source::Mouse, note(61));
         assert_eq!(playing.look(note(69)), KeyLook::Held);
         assert_eq!(playing.look(note(61)), KeyLook::Held);
     }
@@ -215,10 +237,81 @@ mod tests {
     #[test]
     fn the_mouse_only_releases_its_own_note() {
         let (mut mouse, mut playing) = (Mouse::default(), Playing::default());
-        playing.key_down(note(72));
+        playing.key_down(Source::Midi, note(72));
         mouse.press(note(60), &mut playing);
         mouse.drag_to(Some(note(62)), &mut playing);
         mouse.release(&mut playing);
         assert!(playing.is_held(note(72)));
+    }
+
+    #[test]
+    fn a_note_held_by_the_mouse_and_midi_stays_held_until_both_release_it() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(60));
+        playing.key_down(Source::Midi, note(60));
+        playing.key_up(Source::Mouse, note(60));
+        assert!(playing.is_held(note(60)));
+        assert_eq!(playing.look(note(60)), KeyLook::Held);
+        playing.key_up(Source::Midi, note(60));
+        assert!(!playing.is_held(note(60)));
+        assert_eq!(playing.look(note(60)), KeyLook::LastPlayed);
+    }
+
+    #[test]
+    fn the_held_notes_are_those_of_both_sources_each_listed_once() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(60));
+        playing.key_down(Source::Midi, note(60));
+        playing.key_down(Source::Midi, note(64));
+        playing.key_down(Source::Midi, note(36));
+        playing.key_up(Source::Midi, note(36));
+        let held: Vec<Note> = playing.held_notes().collect();
+        assert_eq!(held, [note(60), note(64)]);
+    }
+
+    #[test]
+    fn a_key_down_on_a_note_held_by_the_other_source_makes_it_the_last_played() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(60));
+        playing.key_down(Source::Midi, note(64));
+        playing.key_down(Source::Midi, note(60));
+        assert_eq!(playing.last_played(), Some(note(60)));
+    }
+
+    #[test]
+    fn within_midi_a_note_played_twice_is_released_by_the_first_key_up() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Midi, note(60));
+        playing.key_down(Source::Midi, note(60));
+        playing.key_up(Source::Midi, note(60));
+        assert!(!playing.is_held(note(60)));
+    }
+
+    #[test]
+    fn releasing_every_midi_note_spares_the_note_held_by_the_mouse() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Midi, note(60));
+        playing.key_down(Source::Midi, note(64));
+        playing.key_down(Source::Mouse, note(67));
+        playing.key_down(Source::Mouse, note(64));
+        playing.release_all_midi();
+        assert!(!playing.is_held(note(60)));
+        assert!(playing.is_held(note(64)));
+        assert!(playing.is_held(note(67)));
+        assert_eq!(playing.last_played(), Some(note(64)));
+    }
+
+    #[test]
+    fn a_midi_note_below_the_keyboard_holds_no_key_and_attenuates_its_pitch_class() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Midi, note(36));
+        for midi in 48..=84 {
+            assert!(!playing.is_held(note(midi)));
+        }
+        for do_on_screen in [48, 60, 72, 84] {
+            assert_eq!(playing.look(note(do_on_screen)), KeyLook::Attenuated);
+        }
+        assert_eq!(playing.look(note(50)), KeyLook::Resting);
+        assert_eq!(playing.last_played(), Some(note(36)));
     }
 }
