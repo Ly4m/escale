@@ -1,19 +1,25 @@
 //! eScale — learn music theory step by step.
 
 mod keyboard_view;
+mod midi_input;
+mod picker;
+mod picker_view;
 mod playing;
 mod readout;
 mod theme;
 
 use gpui::{
     App, Bounds, ColorSpace, Context, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent,
-    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, linear_color_stop,
-    linear_gradient, prelude::*, px, relative, size,
+    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
+    linear_color_stop, linear_gradient, prelude::*, px, relative, size,
 };
 use gpui_platform::application;
+use theory::midi::NoteEvent;
 use theory::Note;
 
-use crate::playing::{Mouse, Playing};
+use crate::midi_input::Connection;
+use crate::picker::{Pick, Picker, PortId, Rescan};
+use crate::playing::{Mouse, Playing, Source};
 use crate::theme::{Theme, ThemeKind};
 
 const THEME_VARIABLE: &str = "ESCALE_THEME";
@@ -28,6 +34,13 @@ const WINDOW_MIN_SIZE: (f32, f32) = (900., 560.);
 
 const OUTER_MARGIN: f32 = 16.;
 
+const CLOSE_LIST_KEY: &str = "escape";
+
+struct MidiLink {
+    _listening: Task<()>,
+    _connection: Connection,
+}
+
 /// Root view of the window. In GPUI a view is an entity that implements
 /// `Render`; it is re-rendered whenever `cx.notify()` is called on it.
 struct Root {
@@ -35,8 +48,10 @@ struct Root {
     theme: ThemeKind,
     playing: Playing,
     mouse: Mouse,
-    /// Keeps the appearance observer alive for as long as the view.
+    picker: Picker,
+    midi: Option<MidiLink>,
     _appearance: Subscription,
+    _keystrokes: Subscription,
 }
 
 impl Root {
@@ -46,13 +61,95 @@ impl Root {
             root.theme = ThemeKind::select(root.forced_theme.as_deref(), window.appearance());
             cx.notify();
         });
+        // An observer rather than a key listener on an element: nothing in
+        // the window takes the keyboard focus, and observers hear every key.
+        let keystrokes = cx.observe_keystrokes(|root, event, _, cx| {
+            if event.keystroke.key == CLOSE_LIST_KEY {
+                root.close_port_list(cx);
+            }
+        });
         Self {
             forced_theme,
             theme,
             playing: Playing::default(),
             mouse: Mouse::default(),
+            picker: Picker::new(midi_input::scan()),
+            midi: None,
             _appearance: appearance,
+            _keystrokes: keystrokes,
         }
+    }
+
+    fn open_port_list(&mut self, cx: &mut Context<Self>) {
+        self.picker.open_list();
+        cx.notify();
+    }
+
+    fn close_port_list(&mut self, cx: &mut Context<Self>) {
+        if self.picker.is_list_open() {
+            self.picker.close_list();
+            cx.notify();
+        }
+    }
+
+    fn pick_port(&mut self, id: &PortId, cx: &mut Context<Self>) {
+        if let Pick::Open(opening) = self.picker.pick(id) {
+            self.disconnect_midi();
+            match midi_input::open(&opening.port().id) {
+                Ok(connection) => {
+                    self.midi = Some(Self::listen_to(connection, cx));
+                    self.picker.opened(opening);
+                }
+                Err(error) => {
+                    let name = &opening.port().name;
+                    eprintln!("could not open the MIDI port {name:?}: {error}");
+                    self.picker.refused(opening, midi_input::scan());
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn rescan(&mut self, cx: &mut Context<Self>) {
+        if self.picker.rescanned(midi_input::scan()) == Rescan::Close {
+            self.disconnect_midi();
+        }
+        cx.notify();
+    }
+
+    fn disconnect_midi(&mut self) {
+        self.midi = None;
+        self.playing.release_all_midi();
+    }
+
+    fn listen_to(connection: Connection, cx: &mut Context<Self>) -> MidiLink {
+        let events = connection.events();
+        let listening = cx.spawn(async move |root, cx| {
+            while let Ok(first) = events.recv().await {
+                let mut pending = vec![first];
+                while let Ok(next) = events.try_recv() {
+                    pending.push(next);
+                }
+                let applied = root.update(cx, |root, cx| root.midi_played(&pending, cx));
+                if applied.is_err() {
+                    break;
+                }
+            }
+        });
+        MidiLink {
+            _listening: listening,
+            _connection: connection,
+        }
+    }
+
+    fn midi_played(&mut self, events: &[NoteEvent], cx: &mut Context<Self>) {
+        for event in events {
+            match *event {
+                NoteEvent::Down(note) => self.playing.key_down(Source::Midi, note),
+                NoteEvent::Up(note) => self.playing.key_up(Source::Midi, note),
+            }
+        }
+        cx.notify();
     }
 
     fn mouse_pressed(&mut self, note: Note, cx: &mut Context<Self>) {
@@ -127,6 +224,13 @@ impl Render for Root {
                         &self.playing,
                         cx,
                     )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(OUTER_MARGIN))
+                    .right(px(OUTER_MARGIN))
+                    .child(picker_view::bar(&theme, &self.picker, cx)),
             )
     }
 }
