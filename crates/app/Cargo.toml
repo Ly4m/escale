@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 async-channel.workspace = true
+cpal.workspace = true
+crossbeam-queue.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 midir.workspace = true
