@@ -48,6 +48,10 @@ _Avoid_: Piano, keybed
 A note whose key is currently down. French: *note tenue*.
 _Avoid_: Pressed note, active note, note on
 
+**Glow**:
+The halo in the note colour around a held note's key, which fades after the release. French: *halo*.
+_Avoid_: Highlight, aura, shadow
+
 **Last note played**:
 The most recent note to go down; it stays shown after its release, until another note goes down. French: *dernière note jouée*.
 _Avoid_: Current note, selected note, active note

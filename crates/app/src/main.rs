@@ -1,5 +1,6 @@
 //! eScale — learn music theory step by step.
 
+mod glow;
 mod keyboard_view;
 mod midi_input;
 mod picker;
@@ -8,6 +9,8 @@ mod playing;
 mod readout;
 mod theme;
 
+use std::time::Instant;
+
 use gpui::{
     App, Bounds, ColorSpace, Context, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent,
     Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
@@ -15,8 +18,9 @@ use gpui::{
 };
 use gpui_platform::application;
 use theory::midi::NoteEvent;
-use theory::Note;
+use theory::{Keyboard, Note};
 
+use crate::glow::Glows;
 use crate::midi_input::Connection;
 use crate::picker::{Pick, Picker, PortId, Rescan};
 use crate::playing::{Mouse, Playing, Source};
@@ -48,6 +52,7 @@ struct Root {
     theme: ThemeKind,
     playing: Playing,
     mouse: Mouse,
+    glows: Glows,
     picker: Picker,
     midi: Option<MidiLink>,
     _appearance: Subscription,
@@ -73,6 +78,7 @@ impl Root {
             theme,
             playing: Playing::default(),
             mouse: Mouse::default(),
+            glows: Glows::default(),
             picker: Picker::new(midi_input::scan()),
             midi: None,
             _appearance: appearance,
@@ -152,6 +158,19 @@ impl Root {
         cx.notify();
     }
 
+    fn glows_follow_held_keys(&mut self, window: &Window) -> Instant {
+        let now = Instant::now();
+        let held_keys = self
+            .playing
+            .held_notes()
+            .filter(|note| Keyboard::KEYS_37.has_key(*note));
+        self.glows.follow(held_keys, now);
+        if self.glows.is_moving(now) {
+            window.request_animation_frame();
+        }
+        now
+    }
+
     fn mouse_pressed(&mut self, note: Note, cx: &mut Context<Self>) {
         self.mouse.press(note, &mut self.playing);
         cx.notify();
@@ -191,6 +210,8 @@ impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme.theme();
         let panel_width = window.viewport_size().width - px(2. * OUTER_MARGIN);
+        let motion_allowed = !cx.reduce_motion();
+        let glowing_at = motion_allowed.then(|| self.glows_follow_held_keys(window));
         div()
             .relative()
             .size_full()
@@ -222,6 +243,7 @@ impl Render for Root {
                         &theme,
                         panel_width,
                         &self.playing,
+                        glowing_at.map(|now| (&self.glows, now)),
                         cx,
                     )),
             )
@@ -276,9 +298,20 @@ fn forced_theme_from_env() -> Option<String> {
     valid.map(str::to_owned)
 }
 
+#[cfg(target_os = "macos")]
+fn system_reduces_motion_at_launch() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_reduces_motion_at_launch() -> bool {
+    false
+}
+
 fn main() {
     let forced_theme = forced_theme_from_env();
     application().run(move |cx: &mut App| {
+        cx.set_reduce_motion(system_reduces_motion_at_launch());
         if let Err(error) = cx.text_system().add_fonts(theme::embedded_fonts()) {
             eprintln!("could not load the embedded fonts: {error}");
         }
