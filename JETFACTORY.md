@@ -24,8 +24,8 @@
 | Formatting | . | `cargo fmt --all --check` | Whole workspace; Rust toolchain with rustfmt; any OS | mandatory | Maintainer decision, recorded in this guide |
 | Theory tests | . | `cargo test -p theory` | `crates/theory`; Rust toolchain; any OS | mandatory | Maintainer decision, recorded in this guide |
 | Theory lint | . | `cargo clippy -p theory --all-targets -- -D warnings` | `crates/theory`; Rust toolchain with clippy; any OS | mandatory | Maintainer decision, recorded in this guide |
-| Workspace lint | . | `cargo clippy --all-targets -- -D warnings` | Whole workspace including GPUI; macOS | advisory | No CI job or written repository rule |
-| Workspace tests | . | `cargo test` | Whole workspace including GPUI; macOS | advisory | No CI job or written repository rule |
+| Workspace lint | . | `cargo clippy --all-targets -- -D warnings` | Whole workspace including GPUI; macOS, run unsandboxed | mandatory | Maintainer decision, issue #2 |
+| Workspace tests | . | `cargo test` | Whole workspace including GPUI; macOS, run unsandboxed | mandatory | Maintainer decision, issue #2 |
 
 ## Sandbox
 
@@ -39,8 +39,8 @@ This prepares the three checks that run on any OS (formatting, theory tests, the
 
 ## Limits
 
-- **Workspace-wide checks are advisory.** They are not enforced by the runner; the maintainer runs them locally on macOS before each commit.
-- **Workspace-wide checks need macOS.** `crates/app` builds GPUI, whose Linux backend needs system libraries that this guide does not install; building it in the Linux sandbox is unverified. If those rows become mandatory, run with `--no-sandbox` on macOS or add the Linux packages to the Sandbox script.
+- **Workspace-wide checks are mandatory and need macOS, unsandboxed.** `crates/app` builds GPUI, whose Linux backend needs system libraries that this guide does not install; building it in the Linux sandbox is unverified. Run the workspace lint and workspace tests with `--no-sandbox` on macOS (Apple Silicon).
+- **The Linux sandbox only prepares the three any-OS checks** (formatting, theory tests, theory lint). A run that stays in the sandbox cannot claim the two workspace checks.
 - **The sandbox needs network access to Rust's hosts.** Its policy refuses them by default; allow them once: `sbx policy allow network --sandbox <sandbox name> sh.rustup.rs,static.rust-lang.org,index.crates.io,static.crates.io`.
 - **The Sandbox script assumes a Debian-based image**, a user with passwordless `sudo`, and `/usr/local/bin` on `PATH`.
 - **No Rust toolchain pin.** The sandbox installs current stable; add a `rust-toolchain.toml` to make it reproducible.
