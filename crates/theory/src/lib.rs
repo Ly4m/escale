@@ -4,8 +4,10 @@
 //! hand in a lesson. Scope grows with the modules: for now, only what the
 //! "Notes" module needs.
 
+mod keyboard;
 mod neck;
 mod note;
 
+pub use keyboard::{BLACK_KEY_WIDTH, Key, Keyboard};
 pub use neck::{Position, Tuning};
 pub use note::{Notation, Note, PitchClass};
