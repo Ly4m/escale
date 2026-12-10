@@ -68,6 +68,8 @@ pub struct GearTask {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Module {
+    /// Stable id, used by the progress file.
+    pub id: &'static str,
     pub lessons: Vec<Lesson>,
     pub gear: Vec<GearTask>,
 }
@@ -104,6 +106,7 @@ pub fn notes() -> Result<Module, ContentError> {
 
 fn load(lessons: &[(&str, &str)], gear: (&str, &str)) -> Result<Module, ContentError> {
     Ok(Module {
+        id: "notes",
         lessons: lessons
             .iter()
             .map(|&(file, text)| lesson(file, text))
@@ -178,6 +181,11 @@ mod tests {
 
     fn module() -> Module {
         notes().expect("the embedded content must load")
+    }
+
+    #[test]
+    fn the_notes_module_has_the_id_notes() {
+        assert_eq!(module().id, "notes");
     }
 
     #[test]

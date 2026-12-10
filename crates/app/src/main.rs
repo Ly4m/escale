@@ -273,6 +273,12 @@ impl Root {
         cx.notify();
     }
 
+    fn toggle_module_completed(&mut self, cx: &mut Context<Self>) {
+        self.progress.toggle_completed(self.module.id);
+        progress::save(&self.progress);
+        cx.notify();
+    }
+
     fn start_quiz(&mut self, cx: &mut Context<Self>) {
         self.next_question = None;
         self.quiz.start(&mut self.dice);
@@ -464,7 +470,12 @@ impl Render for Root {
                     .p(px(OUTER_MARGIN))
                     .flex()
                     .flex_col()
-                    .child(header_view::header(&theme, &self.picker, cx))
+                    .child(header_view::header(
+                        &theme,
+                        &self.picker,
+                        self.progress.is_completed(self.module.id),
+                        cx,
+                    ))
                     .child(
                         div()
                             .flex()
@@ -491,6 +502,7 @@ impl Render for Root {
                                 lessons: &self.module.lessons,
                                 current: self.lesson,
                                 changes: self.lesson_changes,
+                                completed: self.progress.is_completed(self.module.id),
                             },
                             cx,
                         ),

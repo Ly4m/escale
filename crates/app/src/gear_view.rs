@@ -29,7 +29,7 @@ const CHECK: &str = "✓";
 
 const CHECK_SIZE: f32 = 13.;
 
-pub const NOTE: &str = "Tes cases cochées, ton record et ton instrument restent sur ce Mac.";
+pub const NOTE: &str = "Tes cases cochées, ton record, ton instrument, ton clavier MIDI et les modules terminés restent sur ce Mac.";
 
 pub struct Shown<'a> {
     pub tasks: &'a [GearTask],

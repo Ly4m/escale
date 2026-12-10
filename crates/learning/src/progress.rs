@@ -11,6 +11,7 @@ pub struct Progress {
     pub gear_done: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub midi_port: Option<String>,
+    pub completed_modules: BTreeSet<String>,
 }
 
 impl Default for Progress {
@@ -20,6 +21,7 @@ impl Default for Progress {
             best_streak: 0,
             gear_done: BTreeSet::new(),
             midi_port: None,
+            completed_modules: BTreeSet::new(),
         }
     }
 }
@@ -37,6 +39,16 @@ impl Progress {
         if !self.gear_done.remove(id) {
             self.gear_done.insert(id.to_string());
         }
+    }
+
+    pub fn toggle_completed(&mut self, id: &str) {
+        if !self.completed_modules.remove(id) {
+            self.completed_modules.insert(id.to_string());
+        }
+    }
+
+    pub fn is_completed(&self, id: &str) -> bool {
+        self.completed_modules.contains(id)
     }
 
     pub fn retain_known_gear(&mut self, tasks: &[GearTask]) {
@@ -64,6 +76,7 @@ mod tests {
         assert_eq!(progress.best_streak, 0);
         assert!(progress.gear_done.is_empty());
         assert_eq!(progress.midi_port, None);
+        assert!(progress.completed_modules.is_empty());
     }
 
     #[test]
@@ -74,6 +87,7 @@ mod tests {
                 best_streak: 7,
                 gear_done: ["u1", "k2"].map(String::from).into(),
                 midi_port,
+                completed_modules: ["notes", "later"].map(String::from).into(),
             };
             let text = progress.to_toml();
             assert_eq!(Progress::from_toml(&text), Ok(progress));
@@ -109,6 +123,45 @@ mod tests {
         assert!(progress.to_toml().contains("instrument = \"guitar\""));
         let progress = Progress::from_toml("midi_port = \"-1234567\"\n").unwrap();
         assert_eq!(progress.midi_port.as_deref(), Some("-1234567"));
+        let progress = Progress::from_toml("completed_modules = [\"notes\"]\n").unwrap();
+        assert!(progress.is_completed("notes"));
+        assert!(
+            progress
+                .to_toml()
+                .contains("completed_modules = [\"notes\"]")
+        );
+    }
+
+    #[test]
+    fn a_file_without_completed_modules_loads_with_nothing_completed_and_keeps_the_rest() {
+        let progress = Progress::from_toml(
+            "instrument = \"guitar\"\nbest_streak = 7\ngear_done = [\"u1\"]\nmidi_port = \"-1\"\n",
+        )
+        .unwrap();
+        assert!(progress.completed_modules.is_empty());
+        assert!(!progress.is_completed("notes"));
+        assert_eq!(progress.instrument, Instrument::Guitar);
+        assert_eq!(progress.best_streak, 7);
+        assert_eq!(progress.gear_done.len(), 1);
+        assert_eq!(progress.midi_port.as_deref(), Some("-1"));
+    }
+
+    #[test]
+    fn toggling_a_module_marks_it_then_unmarks_it() {
+        let mut progress = Progress::default();
+        progress.toggle_completed("notes");
+        assert!(progress.is_completed("notes"));
+        progress.toggle_completed("notes");
+        assert!(!progress.is_completed("notes"));
+        assert!(progress.completed_modules.is_empty());
+    }
+
+    #[test]
+    fn an_unknown_module_id_survives_a_load() {
+        let progress =
+            Progress::from_toml("completed_modules = [\"notes\", \"scales\"]\n").unwrap();
+        assert!(progress.is_completed("scales"));
+        assert_eq!(Progress::from_toml(&progress.to_toml()), Ok(progress));
     }
 
     #[test]

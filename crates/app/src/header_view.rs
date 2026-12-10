@@ -9,6 +9,8 @@ pub const HEADER_HEIGHT: f32 = 56.;
 
 const TITLE: &str = "eScale";
 
+const NOTES: &str = "Notes";
+
 const SOON: &str = "bientôt";
 
 const MODULES: [(&str, bool); 5] = [
@@ -41,18 +43,23 @@ const TAG_SIZE: f32 = 10.;
 
 const TAG_PADDING_X: f32 = 6.;
 
-pub fn header(theme: &Theme, picker: &Picker, cx: &mut Context<Root>) -> Div {
+pub fn header(
+    theme: &Theme,
+    picker: &Picker,
+    notes_completed: bool,
+    cx: &mut Context<Root>,
+) -> Div {
     div()
         .h(px(HEADER_HEIGHT))
         .flex_none()
         .flex()
         .items_center()
         .justify_between()
-        .child(module_path(theme))
+        .child(module_path(theme, notes_completed))
         .child(picker_view::bar(theme, picker, cx))
 }
 
-fn module_path(theme: &Theme) -> Div {
+fn module_path(theme: &Theme, notes_completed: bool) -> Div {
     div()
         .h(px(PATH_HEIGHT))
         .flex_none()
@@ -75,11 +82,19 @@ fn module_path(theme: &Theme) -> Div {
         .children(
             MODULES
                 .iter()
-                .map(|&(name, available)| module(theme, name, available)),
+                .map(|&(name, available)| module(theme, name, available, notes_completed)),
         )
 }
 
-fn module(theme: &Theme, name: &'static str, available: bool) -> Div {
+fn chip_label(name: &str, available: bool, completed: bool) -> String {
+    if available && completed {
+        format!("{name} ✓")
+    } else {
+        name.to_string()
+    }
+}
+
+fn module(theme: &Theme, name: &'static str, available: bool, notes_completed: bool) -> Div {
     div()
         .h(px(MODULE_HEIGHT))
         .px(px(MODULE_PADDING_X))
@@ -105,7 +120,13 @@ fn module(theme: &Theme, name: &'static str, available: bool) -> Div {
                     .child(SOON),
             )
         })
-        .when(available, |item| item.child(name))
+        .when(available, |item| {
+            item.child(chip_label(
+                name,
+                available,
+                name == NOTES && notes_completed,
+            ))
+        })
 }
 
 #[cfg(test)]
@@ -116,6 +137,13 @@ mod tests {
     fn notes_is_the_only_module_available_and_comes_first() {
         assert_eq!(MODULES[0], ("Notes", true));
         assert!(MODULES[1..].iter().all(|(_, available)| !available));
+    }
+
+    #[test]
+    fn the_available_chip_shows_a_tick_only_once_completed() {
+        assert_eq!(chip_label("Notes", true, false), "Notes");
+        assert_eq!(chip_label("Notes", true, true), "Notes ✓");
+        assert_eq!(chip_label("Gammes", false, true), "Gammes");
     }
 
     #[test]

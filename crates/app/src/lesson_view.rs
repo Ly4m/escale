@@ -31,10 +31,19 @@ const PREVIOUS: &str = "‹ Précédent";
 
 const NEXT: &str = "Suivant ›";
 
+const FINISH: &str = "Terminer le module";
+
+const FINISHED: &str = "Module terminé ✓";
+
 pub struct Shown<'a> {
     pub lessons: &'a [Lesson],
     pub current: usize,
     pub changes: usize,
+    pub completed: bool,
+}
+
+fn finish_label(completed: bool) -> &'static str {
+    if completed { FINISHED } else { FINISH }
 }
 
 pub fn card(theme: &Theme, shown: &Shown, cx: &mut Context<Root>) -> Div {
@@ -65,7 +74,7 @@ pub fn card(theme: &Theme, shown: &Shown, cx: &mut Context<Root>) -> Div {
                 .overflow_y_scroll()
                 .child(content),
         )
-        .child(navigation(theme, shown.current, last, cx))
+        .child(navigation(theme, shown.current, last, shown.completed, cx))
 }
 
 fn steps(theme: &Theme, shown: &Shown, cx: &mut Context<Root>) -> Div {
@@ -130,7 +139,13 @@ fn content(theme: &Theme, lesson: &Lesson, cx: &mut Context<Root>) -> Div {
         )
 }
 
-fn navigation(theme: &Theme, current: usize, last: usize, cx: &mut Context<Root>) -> Div {
+fn navigation(
+    theme: &Theme,
+    current: usize,
+    last: usize,
+    completed: bool,
+    cx: &mut Context<Root>,
+) -> Div {
     let previous = button(theme, "lesson-previous", PREVIOUS.to_owned());
     let next = button(theme, "lesson-next", NEXT.to_owned());
     div()
@@ -144,7 +159,11 @@ fn navigation(theme: &Theme, current: usize, last: usize, cx: &mut Context<Root>
                 .on_click(cx.listener(move |root, _, _, cx| root.show_lesson(current - 1, cx)))
         })
         .child(if current == last {
-            disabled(next)
+            enabled(
+                theme,
+                button(theme, "lesson-complete", finish_label(completed).to_owned()),
+            )
+            .on_click(cx.listener(|root, _, _, cx| root.toggle_module_completed(cx)))
         } else {
             enabled(theme, next)
                 .on_click(cx.listener(move |root, _, _, cx| root.show_lesson(current + 1, cx)))
@@ -179,6 +198,12 @@ fn disabled(button: Stateful<Div>) -> Stateful<Div> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_lesson_button_reads_finish_then_finished() {
+        assert_eq!(finish_label(false), "Terminer le module");
+        assert_eq!(finish_label(true), "Module terminé ✓");
+    }
 
     #[test]
     fn a_disabled_button_builds_without_setting_hover_twice() {
