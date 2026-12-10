@@ -32,6 +32,7 @@
 | Learning lint | . | `cargo clippy -p learning --all-targets -- -D warnings` | `crates/learning`; Rust toolchain with clippy; any OS | mandatory | Maintainer decision, issue #14 |
 | Workspace lint | . | `cargo clippy --all-targets -- -D warnings` | Whole workspace including GPUI; macOS, run unsandboxed | mandatory | Maintainer decision, issue #2 |
 | Workspace tests | . | `cargo test` | Whole workspace including GPUI; macOS, run unsandboxed | mandatory | Maintainer decision, issue #2 |
+| macOS bundle | crates/app | `cargo bundle --release` | Builds target/release/bundle/osx/eScale.app; macOS, cargo-bundle installed (cargo install cargo-bundle), run unsandboxed | optional | Maintainer decision, issue #8 |
 
 ## Sandbox
 
@@ -51,3 +52,4 @@ This prepares the seven checks that run on any OS (formatting, theory tests, the
 - **The Sandbox script assumes a Debian-based image**, a user with passwordless `sudo`, and `/usr/local/bin` on `PATH`.
 - **No Rust toolchain pin.** The sandbox installs current stable; add a `rust-toolchain.toml` to make it reproducible.
 - **The app cannot be exercised in a sandbox.** It needs a display, an audio device and a MIDI keyboard; only compilation and unit tests are checkable (the synth is testable, since it only fills buffers).
+- **The macOS bundle cannot be built in the Linux sandbox.** `cargo bundle --release` needs macOS, `cargo-bundle` and the GPUI build; it is an optional check, so a run that stays in the sandbox does not claim it.
