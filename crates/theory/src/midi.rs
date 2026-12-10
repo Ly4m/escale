@@ -1,9 +1,3 @@
-//! MIDI messages, as a MIDI keyboard sends them.
-//!
-//! A MIDI message is a status byte (what happened, and on which of the 16
-//! channels) followed by data bytes, each in 0..=127. Only two kinds matter
-//! here: a key going down (*note on*) and a key going up (*note off*).
-
 use crate::note::Note;
 
 const KIND_MASK: u8 = 0xF0;
@@ -12,16 +6,19 @@ const NOTE_OFF: u8 = 0x80;
 
 const NOTE_ON: u8 = 0x90;
 
-/// A key of a MIDI keyboard going down or up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoteEvent {
-    Down(Note),
+    /// `velocity` is how hard the key was struck, in 1..=127.
+    Down {
+        note: Note,
+        velocity: u8,
+    },
     Up(Note),
 }
 
 /// Reads one MIDI message. Every channel is treated alike; anything that is
 /// not a well-formed note on or note off (status, note, velocity) gives
-/// `None`.
+/// `None`. A note on keeps its velocity; one with velocity 0 is a key up.
 pub fn parse(message: &[u8]) -> Option<NoteEvent> {
     let [status, midi, velocity] = *message else {
         return None;
@@ -32,7 +29,7 @@ pub fn parse(message: &[u8]) -> Option<NoteEvent> {
     let note = Note::from_midi(midi);
     match status & KIND_MASK {
         // MIDI keyboards may send a note on with velocity 0 instead of a note off.
-        NOTE_ON if velocity > 0 => Some(NoteEvent::Down(note)),
+        NOTE_ON if velocity > 0 => Some(NoteEvent::Down { note, velocity }),
         NOTE_OFF | NOTE_ON => Some(NoteEvent::Up(note)),
         _ => None,
     }
@@ -62,8 +59,24 @@ mod tests {
     fn note_on_is_a_key_down() {
         assert_eq!(
             parse(&[0x90, 60, 100]),
-            Some(NoteEvent::Down(Note::from_midi(60)))
+            Some(NoteEvent::Down {
+                note: Note::from_midi(60),
+                velocity: 100
+            })
         );
+    }
+
+    #[test]
+    fn note_on_keeps_its_velocity() {
+        for velocity in [1, 64, 127] {
+            assert_eq!(
+                parse(&[0x90, 60, velocity]),
+                Some(NoteEvent::Down {
+                    note: Note::from_midi(60),
+                    velocity
+                })
+            );
+        }
     }
 
     #[test]
@@ -86,7 +99,10 @@ mod tests {
     fn every_channel_is_treated_alike() {
         assert_eq!(
             parse(&[NOTE_ON | CHANNEL_10, 72, 1]),
-            Some(NoteEvent::Down(Note::from_midi(72)))
+            Some(NoteEvent::Down {
+                note: Note::from_midi(72),
+                velocity: 1
+            })
         );
         assert_eq!(
             parse(&[NOTE_OFF | CHANNEL_16, 72, 0]),
@@ -123,7 +139,10 @@ mod tests {
         assert_eq!(parse(&[0x80, 60, 255]), None);
         assert_eq!(
             parse(&[NOTE_ON, HIGHEST_DATA_BYTE, HIGHEST_DATA_BYTE]),
-            Some(NoteEvent::Down(Note::from_midi(HIGHEST_DATA_BYTE)))
+            Some(NoteEvent::Down {
+                note: Note::from_midi(HIGHEST_DATA_BYTE),
+                velocity: HIGHEST_DATA_BYTE
+            })
         );
     }
 }

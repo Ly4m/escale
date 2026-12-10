@@ -1,5 +1,6 @@
 //! eScale — learn music theory step by step.
 
+mod audio;
 mod glow;
 mod keyboard_view;
 mod midi_input;
@@ -20,10 +21,11 @@ use gpui_platform::application;
 use theory::midi::NoteEvent;
 use theory::{Keyboard, Note};
 
+use crate::audio::{Audio, MOUSE_VELOCITY};
 use crate::glow::Glows;
 use crate::midi_input::Connection;
 use crate::picker::{Pick, Picker, PortId, Rescan};
-use crate::playing::{Mouse, Playing, Source};
+use crate::playing::{KeyChanges, Mouse, Playing, Source};
 use crate::theme::{Theme, ThemeKind};
 
 const THEME_VARIABLE: &str = "ESCALE_THEME";
@@ -55,6 +57,7 @@ struct Root {
     glows: Glows,
     picker: Picker,
     midi: Option<MidiLink>,
+    audio: Option<Audio>,
     _appearance: Subscription,
     _keystrokes: Subscription,
 }
@@ -66,8 +69,6 @@ impl Root {
             root.theme = ThemeKind::select(root.forced_theme.as_deref(), window.appearance());
             cx.notify();
         });
-        // An observer rather than a key listener on an element: nothing in
-        // the window takes the keyboard focus, and observers hear every key.
         let keystrokes = cx.observe_keystrokes(|root, event, _, cx| {
             if event.keystroke.key == CLOSE_LIST_KEY {
                 root.close_port_list(cx);
@@ -81,6 +82,7 @@ impl Root {
             glows: Glows::default(),
             picker: Picker::new(midi_input::scan()),
             midi: None,
+            audio: audio::start(),
             _appearance: appearance,
             _keystrokes: keystrokes,
         }
@@ -101,7 +103,7 @@ impl Root {
     fn pick_port(&mut self, id: &PortId, cx: &mut Context<Self>) {
         if let Pick::Open(opening) = self.picker.pick(id) {
             self.disconnect_midi();
-            match midi_input::open(&opening.port().id) {
+            match midi_input::open(&opening.port().id, self.audio.as_ref().map(Audio::sound)) {
                 Ok(connection) => {
                     self.midi = Some(Self::listen_to(connection, cx));
                     self.picker.opened(opening);
@@ -125,6 +127,9 @@ impl Root {
 
     fn disconnect_midi(&mut self) {
         self.midi = None;
+        if let Some(audio) = &self.audio {
+            audio.sound().send(synth::Event::ReleaseAll(Source::Midi));
+        }
         self.playing.release_all_midi();
     }
 
@@ -151,7 +156,7 @@ impl Root {
     fn midi_played(&mut self, events: &[NoteEvent], cx: &mut Context<Self>) {
         for event in events {
             match *event {
-                NoteEvent::Down(note) => self.playing.key_down(Source::Midi, note),
+                NoteEvent::Down { note, .. } => self.playing.key_down(Source::Midi, note),
                 NoteEvent::Up(note) => self.playing.key_up(Source::Midi, note),
             }
         }
@@ -171,8 +176,29 @@ impl Root {
         now
     }
 
+    fn sound_mouse_changes(&self, changes: KeyChanges) {
+        let Some(audio) = &self.audio else {
+            return;
+        };
+        let sound = audio.sound();
+        if let Some(note) = changes.released {
+            sound.send(synth::Event::Up {
+                source: Source::Mouse,
+                note,
+            });
+        }
+        if let Some(note) = changes.pressed {
+            sound.send(synth::Event::Down {
+                source: Source::Mouse,
+                note,
+                velocity: MOUSE_VELOCITY,
+            });
+        }
+    }
+
     fn mouse_pressed(&mut self, note: Note, cx: &mut Context<Self>) {
-        self.mouse.press(note, &mut self.playing);
+        let changes = self.mouse.press(note, &mut self.playing);
+        self.sound_mouse_changes(changes);
         cx.notify();
     }
 
@@ -190,17 +216,19 @@ impl Root {
             return;
         }
         let release_was_missed = !event.dragging();
-        if release_was_missed {
-            self.mouse.release(&mut self.playing);
+        let changes = if release_was_missed {
+            self.mouse.release(&mut self.playing)
         } else {
-            self.mouse.drag_to(over, &mut self.playing);
-        }
+            self.mouse.drag_to(over, &mut self.playing)
+        };
+        self.sound_mouse_changes(changes);
         cx.notify();
     }
 
     fn mouse_released(&mut self, cx: &mut Context<Self>) {
         if self.mouse.is_playing() {
-            self.mouse.release(&mut self.playing);
+            let changes = self.mouse.release(&mut self.playing);
+            self.sound_mouse_changes(changes);
             cx.notify();
         }
     }

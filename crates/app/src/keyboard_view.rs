@@ -23,7 +23,6 @@ const BLACK_KEY_HEIGHT_RATIO: f32 = 0.62;
 
 const HELD_OFFSET: f32 = 2.;
 
-/// Rings rather than a shadow, which GPUI would also paint over the key's face.
 const HALO_RING_OPACITIES: [f32; 4] = [0.85, 0.5, 0.25, 0.1];
 
 const HALO_RING_WIDTH: f32 = 2.;

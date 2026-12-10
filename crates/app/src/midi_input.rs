@@ -2,8 +2,10 @@ use std::fmt;
 
 use async_channel::{Receiver, Sender};
 use midir::{Ignore, MidiInput, MidiInputConnection};
+use synth::{Event, Source};
 use theory::midi::{self, NoteEvent};
 
+use crate::audio::Sound;
 use crate::picker::{Port, PortId};
 
 const CLIENT_NAME: &str = "eScale";
@@ -21,7 +23,12 @@ impl fmt::Display for OpenError {
 
 pub struct Connection {
     events: Receiver<NoteEvent>,
-    _port: MidiInputConnection<Sender<NoteEvent>>,
+    _port: MidiInputConnection<Forward>,
+}
+
+struct Forward {
+    events: Sender<NoteEvent>,
+    sound: Option<Sound>,
 }
 
 impl Connection {
@@ -51,14 +58,18 @@ pub fn scan() -> Vec<Port> {
         .collect()
 }
 
-pub fn open(id: &PortId) -> Result<Connection, OpenError> {
+pub fn open(id: &PortId, sound: Option<Sound>) -> Result<Connection, OpenError> {
     let input = client()?;
     let port = input
         .find_port_by_id(&id.0)
         .ok_or_else(|| OpenError("the port is no longer there".to_owned()))?;
     let (sender, events) = async_channel::unbounded();
+    let forward = Forward {
+        events: sender,
+        sound,
+    };
     let connection = input
-        .connect(&port, CONNECTION_NAME, forward_note_event, sender)
+        .connect(&port, CONNECTION_NAME, forward_note_event, forward)
         .map_err(|error| OpenError(error.to_string()))?;
     Ok(Connection {
         events,
@@ -66,12 +77,30 @@ pub fn open(id: &PortId) -> Result<Connection, OpenError> {
     })
 }
 
-/// Runs on the MIDI thread for every message of the port. It must never wait:
-/// the channel is unbounded, so `try_send` only fails once the receiving end
-/// is gone, and then the event has nowhere to go anyway.
-fn forward_note_event(_timestamp: u64, message: &[u8], events: &mut Sender<NoteEvent>) {
+fn forward_note_event(_timestamp: u64, message: &[u8], forward: &mut Forward) {
     if let Some(event) = midi::parse(message) {
-        let _ = events.try_send(event);
+        if let Some(sound) = &forward.sound {
+            sound.send(synth_event(event));
+        }
+        send_without_waiting(&forward.events, event);
+    }
+}
+
+fn send_without_waiting(events: &Sender<NoteEvent>, event: NoteEvent) {
+    let _ = events.try_send(event);
+}
+
+fn synth_event(event: NoteEvent) -> Event {
+    match event {
+        NoteEvent::Down { note, velocity } => Event::Down {
+            source: Source::Midi,
+            note,
+            velocity,
+        },
+        NoteEvent::Up(note) => Event::Up {
+            source: Source::Midi,
+            note,
+        },
     }
 }
 
