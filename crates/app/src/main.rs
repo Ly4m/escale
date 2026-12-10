@@ -125,6 +125,12 @@ impl Root {
         }
     }
 
+    fn reopen_remembered_port(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.progress.midi_port.clone() {
+            self.pick_port(&PortId(id), cx);
+        }
+    }
+
     fn open_port_list(&mut self, cx: &mut Context<Self>) {
         self.picker.open_list();
         cx.notify();
@@ -143,7 +149,12 @@ impl Root {
             match midi_input::open(&opening.port().id, self.audio.as_ref().map(Audio::sound)) {
                 Ok(connection) => {
                     self.midi = Some(Self::listen_to(connection, cx));
+                    let id = opening.port().id.0.clone();
                     self.picker.opened(opening);
+                    if self.progress.midi_port.as_deref() != Some(id.as_str()) {
+                        self.progress.midi_port = Some(id);
+                        progress::save(&self.progress);
+                    }
                 }
                 Err(error) => {
                     let name = &opening.port().name;
@@ -588,7 +599,13 @@ fn main() {
                 window_min_size: Some(size(px(WINDOW_MIN_SIZE.0), px(WINDOW_MIN_SIZE.1))),
                 ..Default::default()
             },
-            |window, cx| cx.new(|cx| Root::new(forced_theme, window, cx)),
+            |window, cx| {
+                cx.new(|cx| {
+                    let mut root = Root::new(forced_theme, window, cx);
+                    root.reopen_remembered_port(cx);
+                    root
+                })
+            },
         )
         .detach_and_log_err(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();

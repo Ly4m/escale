@@ -3,14 +3,14 @@ use crate::stage::Instrument;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// The instrument shown, the best streak and the ticked gear tasks. Missing
-/// fields in a file take their defaults.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Progress {
     pub instrument: Instrument,
     pub best_streak: u32,
     pub gear_done: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub midi_port: Option<String>,
 }
 
 impl Default for Progress {
@@ -19,6 +19,7 @@ impl Default for Progress {
             instrument: Instrument::Keyboard,
             best_streak: 0,
             gear_done: BTreeSet::new(),
+            midi_port: None,
         }
     }
 }
@@ -62,17 +63,38 @@ mod tests {
         assert_eq!(progress.instrument, Instrument::Keyboard);
         assert_eq!(progress.best_streak, 0);
         assert!(progress.gear_done.is_empty());
+        assert_eq!(progress.midi_port, None);
     }
 
     #[test]
     fn round_trip() {
-        let progress = Progress {
-            instrument: Instrument::Ukulele,
-            best_streak: 7,
-            gear_done: ["u1", "k2"].map(String::from).into(),
-        };
-        let text = progress.to_toml();
-        assert_eq!(Progress::from_toml(&text), Ok(progress));
+        for midi_port in [Some("-1234567".to_string()), None] {
+            let progress = Progress {
+                instrument: Instrument::Ukulele,
+                best_streak: 7,
+                gear_done: ["u1", "k2"].map(String::from).into(),
+                midi_port,
+            };
+            let text = progress.to_toml();
+            assert_eq!(Progress::from_toml(&text), Ok(progress));
+        }
+    }
+
+    #[test]
+    fn a_file_without_a_midi_port_loads_with_none_and_keeps_the_rest() {
+        let progress = Progress::from_toml(
+            "instrument = \"guitar\"\nbest_streak = 7\ngear_done = [\"u1\", \"k2\"]\n",
+        )
+        .unwrap();
+        assert_eq!(progress.midi_port, None);
+        assert_eq!(progress.instrument, Instrument::Guitar);
+        assert_eq!(progress.best_streak, 7);
+        assert_eq!(progress.gear_done.len(), 2);
+    }
+
+    #[test]
+    fn no_port_is_left_out_of_the_file() {
+        assert!(!Progress::default().to_toml().contains("midi_port"));
     }
 
     #[test]
@@ -85,6 +107,8 @@ mod tests {
         assert_eq!(progress.best_streak, 7);
         assert_eq!(progress.gear_done.len(), 2);
         assert!(progress.to_toml().contains("instrument = \"guitar\""));
+        let progress = Progress::from_toml("midi_port = \"-1234567\"\n").unwrap();
+        assert_eq!(progress.midi_port.as_deref(), Some("-1234567"));
     }
 
     #[test]
