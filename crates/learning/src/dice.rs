@@ -4,15 +4,11 @@ pub struct Dice {
 }
 
 impl Dice {
-    /// Seeds the generator. A zero seed would stay zero forever, so it is
-    /// replaced by a fixed non-zero one.
+    const NON_ZERO_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+
     pub fn new(seed: u64) -> Self {
         Dice {
-            state: if seed == 0 {
-                0x9E37_79B9_7F4A_7C15
-            } else {
-                seed
-            },
+            state: if seed == 0 { Self::NON_ZERO_SEED } else { seed },
         }
     }
 
