@@ -20,9 +20,10 @@ mod theme;
 use std::time::Instant;
 
 use gpui::{
-    App, Bounds, ColorSpace, Context, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent,
-    Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-    linear_color_stop, linear_gradient, prelude::*, px, relative, size,
+    App, Bounds, ColorSpace, Context, Hsla, KeyBinding, Menu, MenuItem, MouseButton,
+    MouseMoveEvent, MouseUpEvent, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, actions, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
+    size,
 };
 use gpui_platform::application;
 use learning::{AnswerMethod, Dice, Instrument, Module, Moves, Outcome, Progress, Quiz, Stage};
@@ -50,6 +51,8 @@ const WINDOW_MIN_SIZE: (f32, f32) = (1200., 840.);
 const OUTER_MARGIN: f32 = 16.;
 
 const CLOSE_LIST_KEY: &str = "escape";
+
+actions!(escale, [Quit]);
 
 struct MidiLink {
     _listening: Task<()>,
@@ -593,6 +596,12 @@ fn system_reduces_motion_at_launch() -> bool {
     false
 }
 
+fn install_app_menu(cx: &mut App) {
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+    cx.set_menus([Menu::new("eScale").items([MenuItem::action("Quitter eScale", Quit)])]);
+}
+
 fn main() {
     let forced_theme = forced_theme_from_env();
     application().run(move |cx: &mut App| {
@@ -600,6 +609,7 @@ fn main() {
         if let Err(error) = cx.text_system().add_fonts(theme::embedded_fonts()) {
             eprintln!("could not load the embedded fonts: {error}");
         }
+        install_app_menu(cx);
         let bounds = Bounds::centered(None, size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), cx);
         cx.open_window(
             WindowOptions {

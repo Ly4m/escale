@@ -27,7 +27,10 @@ pub enum Event {
         velocity: u8,
     },
     /// A key goes up: releases every held voice of that source and note.
-    Up { source: Source, note: Note },
+    Up {
+        source: Source,
+        note: Note,
+    },
     ReleaseAll(Source),
 }
 

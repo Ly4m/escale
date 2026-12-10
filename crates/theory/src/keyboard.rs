@@ -3,8 +3,7 @@ use crate::note::Note;
 /// Width of a black key, in white-key widths.
 pub const BLACK_KEY_WIDTH: f32 = 0.6;
 
-/// A span of keys, from `first` to `last` included. Both ends are white
-/// keys, as on a real instrument.
+/// A span of keys, from `first` to `last` included. Both ends are white keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Keyboard {
     first: Note,

@@ -1,16 +1,6 @@
-//! Pitch classes and notes.
-//!
-//! Western music divides the octave into 12 equal steps called semitones.
-//! A *pitch class* is one of those 12 steps regardless of octave ("a Do").
-//! A *note* is a pitch class at a given octave ("the Do in the middle of the
-//! keyboard"), identified here by its MIDI number.
-
-/// How note names are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notation {
-    /// Do Ré Mi Fa Sol La Si — used in France, Italy, Spain…
     Solfege,
-    /// C D E F G A B — used in English, and on every chord chart.
     Letters,
 }
 
@@ -98,8 +88,7 @@ impl PitchClass {
         all
     };
 
-    /// Builds a pitch class from any semitone count; 12 wraps back to 0,
-    /// because going up 12 semitones lands on the same note one octave higher.
+    /// Builds a pitch class from any semitone count, modulo 12.
     pub const fn new(semitones: u8) -> Self {
         PitchClass(semitones % 12)
     }
@@ -109,8 +98,6 @@ impl PitchClass {
         self.0
     }
 
-    /// A natural note is one of the 7 white keys: Do Ré Mi Fa Sol La Si.
-    /// The other 5 (black keys) only exist as a sharp or a flat of a neighbour.
     pub const fn is_natural(self) -> bool {
         matches!(self.0, 0 | 2 | 4 | 5 | 7 | 9 | 11)
     }
@@ -125,8 +112,7 @@ impl PitchClass {
     }
 
     /// Name using a flat (♭ = one semitone below) for black keys: "Ré♭".
-    /// Do♯ and Ré♭ are the same key — two spellings of one sound, called
-    /// *enharmonic* equivalents. Natural notes return the same as [`name`].
+    /// Natural notes return the same as [`name`].
     ///
     /// [`name`]: PitchClass::name
     pub fn flat_name(self, notation: Notation) -> &'static str {
@@ -154,7 +140,6 @@ impl FromStr for PitchClass {
 }
 
 /// A note at a precise octave, stored as its MIDI number (0..=127).
-/// MIDI 60 is middle C (Do4); MIDI 69 is the La4 that orchestras tune to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Note(u8);
 
@@ -173,14 +158,12 @@ impl Note {
     }
 
     /// Octave number in scientific pitch notation: MIDI 60 is Do4 / C4.
-    /// Octaves change at Do, not at La.
     pub const fn octave(self) -> i8 {
         (self.0 / 12) as i8 - 1
     }
 
     /// Octave number as the Arturia (KeyStep) and Yamaha documentation prints
-    /// it: the scientific octave minus one, so middle C (MIDI 60, Do4 / C4 in
-    /// this app) is C3 there. See the GLOSSARY, "Octave".
+    /// it: the scientific octave minus one, so MIDI 60 is C3 there.
     pub const fn arturia_octave(self) -> i8 {
         self.octave() - 1
     }
@@ -191,8 +174,6 @@ impl Note {
     }
 
     /// Frequency in hertz, in equal temperament with La4 = 440 Hz.
-    /// One octave up doubles the frequency, so each of the 12 semitones
-    /// multiplies it by the twelfth root of 2.
     pub fn frequency(self) -> f32 {
         440.0 * 2f32.powf((self.0 as f32 - 69.0) / 12.0)
     }

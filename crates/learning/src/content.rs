@@ -98,8 +98,6 @@ struct RawTask {
     text: String,
 }
 
-/// Loads the Notes module. The content is embedded, so an error here is a bug
-/// in the content files; a unit test loads it, so the app can `expect` it.
 pub fn notes() -> Result<Module, ContentError> {
     load(&LESSON_FILES, GEAR_FILE)
 }
