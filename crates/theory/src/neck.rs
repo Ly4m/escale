@@ -68,10 +68,6 @@ impl Tuning {
 
 /// Where fret `fret` sits along the fretted length, as a fraction of the
 /// distance from the nut (0) to fret 12 (1).
-///
-/// A string of length `L` fretted at `f` sounds `f` semitones higher, so its
-/// vibrating length is `L / 2^(f/12)`. The fret is `L × (1 − 2^(−f/12))` from
-/// the nut; dividing by the same quantity at fret 12 (`L / 2`) normalises it.
 pub fn fret_line(fret: u8) -> f32 {
     let from_nut = |fret: u8| 1. - 2f32.powf(-f32::from(fret) / 12.);
     from_nut(fret) / from_nut(12)

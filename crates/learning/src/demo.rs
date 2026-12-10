@@ -4,7 +4,6 @@ use crate::content::Step;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Moves {
-    /// The note started by the previous step, to let go of.
     pub release: Option<Note>,
     pub press: Option<Note>,
 }

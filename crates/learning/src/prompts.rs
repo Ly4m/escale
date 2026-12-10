@@ -42,7 +42,6 @@ pub fn prompt(prompt: QuizPrompt) -> &'static str {
 
 pub const RIGHT_FEEDBACK: &str = "Juste !";
 
-/// Feedback after a wrong answer: names the note actually played.
 pub fn wrong_feedback(played: PitchClass) -> String {
     format!("Non, ça c'est {}. Réessaie.", inline(played))
 }

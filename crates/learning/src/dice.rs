@@ -1,5 +1,3 @@
-/// A xorshift64 generator. The app seeds it from the clock, tests from fixed
-/// numbers.
 #[derive(Clone, Debug)]
 pub struct Dice {
     state: u64,
@@ -18,7 +16,6 @@ impl Dice {
         }
     }
 
-    /// The next number. Takes the high half of the state, the better mixed one.
     pub fn roll(&mut self) -> u32 {
         let mut x = self.state;
         x ^= x << 13;

@@ -171,8 +171,7 @@ fn neck_area(
     let row_height = row_height(tuning);
     let row_centre = |string: usize| row_height * (string as f32 + 0.5);
 
-    // No z-index in GPUI: later siblings paint on top, so the order below is
-    // the paint order.
+    // No z-index in GPUI: later siblings paint on top.
     let wood = div()
         .absolute()
         .top_0()
