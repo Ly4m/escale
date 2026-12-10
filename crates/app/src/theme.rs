@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use gpui::{Hsla, WindowAppearance};
+use gpui::{Hsla, WindowAppearance, rgb};
 use theory::PitchClass;
 
 pub const FONT_DISPLAY: &str = "Sora";
@@ -36,6 +36,10 @@ const fn hsla(hue_degrees: f32, s: f32, l: f32, a: f32) -> Hsla {
         l,
         a,
     }
+}
+
+fn hex(rgb_value: u32) -> Hsla {
+    rgb(rgb_value).into()
 }
 
 pub fn note_colour(pitch_class: PitchClass) -> Hsla {
@@ -104,10 +108,15 @@ pub struct Theme {
     pub control_text: Hsla,
     pub menu: Hsla,
     pub menu_hover: Hsla,
+    pub neck_wood: Hsla,
+    pub neck_inlay: Hsla,
+    pub neck_fret: Hsla,
+    pub neck_string: Hsla,
+    pub neck_nut: Hsla,
 }
 
 impl Theme {
-    pub const fn day() -> Self {
+    pub fn day() -> Self {
         Self {
             sky_zenith: hsl(214., 0.72, 0.42),
             sky_middle: hsl(204., 0.80, 0.70),
@@ -124,10 +133,15 @@ impl Theme {
             control_text: hsl(222., 0.45, 0.16),
             menu: hsl(220., 0.30, 0.98),
             menu_hover: hsl(216., 0.40, 0.91),
+            neck_wood: hex(0xe9d9c2),
+            neck_inlay: hex(0xcdb796),
+            neck_fret: hex(0xa99a87),
+            neck_string: hex(0x8a8178),
+            neck_nut: hex(0x17151a),
         }
     }
 
-    pub const fn twilight() -> Self {
+    pub fn twilight() -> Self {
         Self {
             sky_zenith: hsl(244., 0.55, 0.16),
             sky_middle: hsl(272., 0.42, 0.38),
@@ -144,6 +158,11 @@ impl Theme {
             control_text: hsl(40., 0.60, 0.95),
             menu: hsl(250., 0.25, 0.14),
             menu_hover: hsl(252., 0.25, 0.22),
+            neck_wood: hex(0x3a2f28),
+            neck_inlay: hex(0x5a4a3e),
+            neck_fret: hex(0x7b6c60),
+            neck_string: hex(0xc9c0b4),
+            neck_nut: hex(0xf2eee8),
         }
     }
 }
