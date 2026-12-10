@@ -1,0 +1,34 @@
+[[task]]
+id = "u1"
+gear = "Ukulélé"
+text = "nomme tes cordes à vide : {tuning:ukulele}. Clique-les sur le manche ukulélé pour comparer avec le son de ton instrument."
+
+[[task]]
+id = "g1"
+gear = "Guitare"
+text = "les cordes à vide, de la plus grave à la plus aiguë : {tuning:guitar}."
+
+[[task]]
+id = "g2"
+gear = "Guitare"
+text = "sur la corde de {pc:A}, joue case par case de 0 à 12 en disant chaque note à voix haute. À la case 12, tu retombes sur {pc:A}."
+
+[[task]]
+id = "k1"
+gear = "KeyStep"
+text = "repère les groupes de 2 et de 3 touches noires. Le {pc:C} est toujours juste à gauche du groupe de 2."
+
+[[task]]
+id = "k2"
+gear = "KeyStep"
+text = "joue toutes les touches blanches d'un {pc:C} au {pc:C} suivant. Bravo : c'est la gamme de {pc:C} majeur (on en reparle au module Gammes)."
+
+[[task]]
+id = "c1"
+gear = "Circuit Tracks"
+text = "dans la vue des gammes (Scales), choisis Chromatic : les pads montrent alors les 12 notes. Reviens ensuite à Natural Minor."
+
+[[task]]
+id = "c2"
+gear = "Circuit Tracks"
+text = "sur une piste synthé, joue un {pc:A}, puis monte d'une octave avec la flèche Octave et rejoue-le. Même note, plus aiguë."

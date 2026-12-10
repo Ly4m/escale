@@ -10,6 +10,7 @@ cpal.workspace = true
 crossbeam-queue.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+learning = { path = "../learning" }
 midir.workspace = true
 synth = { path = "../synth" }
 theory = { path = "../theory" }

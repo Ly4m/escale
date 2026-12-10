@@ -1,21 +1,16 @@
 use std::time::Instant;
 
 use gpui::{
-    BoxShadow, Context, Div, FontWeight, Hsla, MouseButton, MouseMoveEvent, Pixels, div, point,
-    prelude::*, px,
+    Context, Div, FontWeight, Hsla, MouseButton, MouseMoveEvent, Pixels, div, prelude::*, px,
 };
+use learning::AnswerMethod;
 use theory::{Key, Keyboard, Notation, Note, PitchClass};
 
 use crate::Root;
 use crate::glow::Glows;
+use crate::instrument_view::BODY_HEIGHT;
 use crate::playing::{KeyLook, Playing};
 use crate::theme::{self, Theme};
-
-const PANEL_HEIGHT: f32 = 210.;
-
-const PANEL_PADDING: f32 = 12.;
-
-const PANEL_RADIUS: f32 = 16.;
 
 const KEY_RADIUS: f32 = 5.;
 
@@ -50,21 +45,21 @@ fn fill(note: Note, look: KeyLook, resting: Hsla) -> Hsla {
     match look {
         KeyLook::Held => theme::held_note_colour(pitch_class),
         KeyLook::LastPlayed => theme::note_colour(pitch_class),
-        KeyLook::Attenuated => theme::attenuated_note_colour(pitch_class, resting),
         KeyLook::Resting => resting,
     }
 }
 
 pub fn keyboard(
     theme: &Theme,
-    panel_width: Pixels,
+    inner_width: Pixels,
     playing: &Playing,
     glows: Option<(&Glows, Instant)>,
+    labelled: bool,
     cx: &mut Context<Root>,
-) -> impl IntoElement {
+) -> Div {
     let keyboard = Keyboard::KEYS_37;
-    let scale = (panel_width - px(2. * PANEL_PADDING)) / keyboard.width();
-    let white_height = px(PANEL_HEIGHT - 2. * PANEL_PADDING);
+    let scale = inner_width / keyboard.width();
+    let white_height = px(BODY_HEIGHT);
     let place = |key: &Key, height: Pixels, resting: Hsla| {
         let note = key.note;
         let stationary_mouse_target = div()
@@ -75,15 +70,24 @@ pub fn keyboard(
             .h(height)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |root, _, _, cx| root.mouse_pressed(note, cx)),
+                cx.listener(move |root, _, _, cx| {
+                    root.mouse_pressed(note, AnswerMethod::Keyboard, cx)
+                }),
             )
             .on_mouse_move(cx.listener(move |root, event: &MouseMoveEvent, _, cx| {
                 root.mouse_moved_over_key(event, note, cx);
             }));
-        stationary_mouse_target.child(painted_face(key, playing.look(note), resting, theme))
+        stationary_mouse_target.child(painted_face(
+            key,
+            playing.look(note),
+            resting,
+            labelled,
+            theme,
+        ))
     };
-    // No z-index in GPUI: later siblings paint on top, so every white key
-    // comes first, then every black key, then every halo.
+    // No z-index in GPUI: later siblings paint on top. The halos of the white
+    // keys come before the black keys, so that a black key hides the part of
+    // a neighbour's halo that would otherwise cross it.
     let (black, white): (Vec<Key>, Vec<Key>) = keyboard.keys().partition(|key| key.is_black);
     let white_keys: Vec<Div> = white
         .iter()
@@ -93,15 +97,14 @@ pub fn keyboard(
         .iter()
         .map(|key| place(key, white_height * BLACK_KEY_HEIGHT_RATIO, theme.black_key).occlude())
         .collect();
-    let halos: Vec<Div> = glows
-        .into_iter()
-        .flat_map(|(glows, now)| {
-            white.iter().chain(&black).filter_map(move |key| {
+    let halos = |keys: &[Key]| -> Vec<Div> {
+        let lit = glows.into_iter().flat_map(|(glows, now)| {
+            keys.iter().filter_map(move |key| {
                 let strength = glows.strength(key.note, now);
                 (strength > 0.).then_some((key, strength))
             })
-        })
-        .map(|(key, strength)| {
+        });
+        lit.map(|(key, strength)| {
             let height = if key.is_black {
                 white_height * BLACK_KEY_HEIGHT_RATIO
             } else {
@@ -114,28 +117,16 @@ pub fn keyboard(
                 .w(scale * key.width)
                 .h(height)
         })
-        .collect();
+        .collect()
+    };
     div()
-        .w(panel_width)
-        .h(px(PANEL_HEIGHT))
-        .p(px(PANEL_PADDING))
-        .rounded(px(PANEL_RADIUS))
-        .bg(theme.panel)
-        .shadow(vec![BoxShadow {
-            color: theme.panel_shadow,
-            offset: point(px(0.), px(8.)),
-            blur_radius: px(28.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
-        .child(
-            div()
-                .relative()
-                .size_full()
-                .children(white_keys)
-                .children(black_keys)
-                .children(halos),
-        )
+        .relative()
+        .w(inner_width)
+        .h(white_height)
+        .children(white_keys)
+        .children(halos(&white))
+        .children(black_keys)
+        .children(halos(&black))
 }
 
 fn lowered_by(look: KeyLook) -> f32 {
@@ -163,7 +154,7 @@ fn halo(note: Note, strength: f32) -> Div {
     div().absolute().children(rings)
 }
 
-fn painted_face(key: &Key, look: KeyLook, resting: Hsla, theme: &Theme) -> Div {
+fn painted_face(key: &Key, look: KeyLook, resting: Hsla, labelled: bool, theme: &Theme) -> Div {
     div()
         .absolute()
         .top(px(lowered_by(look)))
@@ -173,7 +164,7 @@ fn painted_face(key: &Key, look: KeyLook, resting: Hsla, theme: &Theme) -> Div {
         .border_1()
         .border_color(theme.key_border)
         .bg(fill(key.note, look, resting))
-        .when(!key.is_black, |face| {
+        .when(labelled && !key.is_black, |face| {
             face.child(labels(key.note, look, theme))
         })
 }

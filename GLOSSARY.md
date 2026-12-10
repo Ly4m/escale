@@ -105,3 +105,15 @@ _Avoid_: Exercise, test, drill
 **Gear task**:
 Something to do on the learner's own gear, which the app cannot hear; the learner ticks it off. French: *à faire sur ton matos*.
 _Avoid_: Exercise, homework, checklist item
+
+**Streak**:
+The number of right quiz answers in a row; a wrong answer resets it to 0. French: *série*.
+_Avoid_: Combo, run, score
+
+**Best streak**:
+The longest streak ever reached; it survives a relaunch and is not reset by Commencer. French: *record*.
+_Avoid_: High score, record streak
+
+**Answer method**:
+Where the learner answers the quiz: on the MIDI keyboard, on the on-screen keyboard or on the neck. French: *où répondre* (*Clavier MIDI*, *Clavier* or *Manche*).
+_Avoid_: Input, mode, answer mode

@@ -2,9 +2,10 @@
 
 ## Scope
 
-- Cargo workspace (Rust, edition 2024), three crates:
+- Cargo workspace (Rust, edition 2024), four crates:
   - `crates/theory`: pure music theory library, no dependencies, builds on any OS.
   - `crates/synth`: the hand-written polyphonic synth (voices, envelope, filter, echo, fill function); depends only on `theory`, builds on any OS.
+  - `crates/learning`: the Notes module's content (TOML lessons and gear tasks), placeholder expansion, quiz and progress logic; depends on `theory`, `serde` and `toml`, builds on any OS.
   - `crates/app`: the `escale` binary, a macOS desktop app built on GPUI (git dependency pinned by `rev` in the root `Cargo.toml`).
 - Rust: no pin file. The pinned GPUI commit targets Rust 1.100; use current stable.
 - `crates/app` targets macOS on Apple Silicon. Full Xcode is not required (`runtime_shaders` feature).
@@ -27,6 +28,8 @@
 | Theory lint | . | `cargo clippy -p theory --all-targets -- -D warnings` | `crates/theory`; Rust toolchain with clippy; any OS | mandatory | Maintainer decision, recorded in this guide |
 | Synth tests | . | `cargo test -p synth` | `crates/synth`; Rust toolchain; any OS | mandatory | Maintainer decision, issue #11 |
 | Synth lint | . | `cargo clippy -p synth --all-targets -- -D warnings` | `crates/synth`; Rust toolchain with clippy; any OS | mandatory | Maintainer decision, issue #11 |
+| Learning tests | . | `cargo test -p learning` | `crates/learning`; Rust toolchain; any OS | mandatory | Maintainer decision, issue #14 |
+| Learning lint | . | `cargo clippy -p learning --all-targets -- -D warnings` | `crates/learning`; Rust toolchain with clippy; any OS | mandatory | Maintainer decision, issue #14 |
 | Workspace lint | . | `cargo clippy --all-targets -- -D warnings` | Whole workspace including GPUI; macOS, run unsandboxed | mandatory | Maintainer decision, issue #2 |
 | Workspace tests | . | `cargo test` | Whole workspace including GPUI; macOS, run unsandboxed | mandatory | Maintainer decision, issue #2 |
 
@@ -38,12 +41,12 @@ command -v cargo >/dev/null || [ -x "$HOME/.cargo/bin/cargo" ] || curl -sSf http
 command -v cargo >/dev/null || sudo ln -sf "$HOME"/.cargo/bin/* /usr/local/bin/
 ```
 
-This prepares the five checks that run on any OS (formatting, theory tests, theory lint, synth tests, synth lint).
+This prepares the seven checks that run on any OS (formatting, theory tests, theory lint, synth tests, synth lint, learning tests, learning lint).
 
 ## Limits
 
 - **Workspace-wide checks are mandatory and need macOS, unsandboxed.** `crates/app` builds GPUI, whose Linux backend needs system libraries that this guide does not install; building it in the Linux sandbox is unverified. Run the workspace lint and workspace tests with `--no-sandbox` on macOS (Apple Silicon).
-- **The Linux sandbox only prepares the five any-OS checks** (formatting, theory tests, theory lint, synth tests, synth lint). A run that stays in the sandbox cannot claim the two workspace checks.
+- **The Linux sandbox only prepares the seven any-OS checks** (formatting, theory tests, theory lint, synth tests, synth lint, learning tests, learning lint). A run that stays in the sandbox cannot claim the two workspace checks.
 - **The sandbox needs network access to Rust's hosts.** Its policy refuses them by default; allow them once: `sbx policy allow network --sandbox <sandbox name> sh.rustup.rs,static.rust-lang.org,index.crates.io,static.crates.io`.
 - **The Sandbox script assumes a Debian-based image**, a user with passwordless `sudo`, and `/usr/local/bin` on `PATH`.
 - **No Rust toolchain pin.** The sandbox installs current stable; add a `rust-toolchain.toml` to make it reproducible.

@@ -1,14 +1,20 @@
-//! eScale — learn music theory step by step.
-
 mod audio;
+mod cards_view;
+mod gear_view;
 mod glow;
+mod header_view;
+mod instrument_view;
 mod keyboard_view;
+mod lesson_view;
 mod midi_input;
 mod neck_view;
 mod picker;
 mod picker_view;
 mod playing;
+mod progress;
+mod quiz_view;
 mod readout;
+mod surface;
 mod theme;
 
 use std::time::Instant;
@@ -19,15 +25,16 @@ use gpui::{
     linear_color_stop, linear_gradient, prelude::*, px, relative, size,
 };
 use gpui_platform::application;
+use learning::{AnswerMethod, Dice, Instrument, Module, Moves, Outcome, Progress, Quiz, Stage};
 use theory::midi::NoteEvent;
 use theory::{Keyboard, Note};
 
 use crate::audio::{Audio, MOUSE_VELOCITY};
 use crate::glow::Glows;
 use crate::midi_input::Connection;
-use crate::neck_view::Instrument;
 use crate::picker::{Pick, Picker, PortId, Rescan};
 use crate::playing::{KeyChanges, Mouse, Playing, Source};
+use crate::quiz_view::{Feedback, Motion};
 use crate::theme::{Theme, ThemeKind};
 
 const THEME_VARIABLE: &str = "ESCALE_THEME";
@@ -36,13 +43,11 @@ const UPPER_SKY_HEIGHT_RATIO: f32 = 0.55;
 
 const TOP_TO_BOTTOM_DEGREES: f32 = 180.;
 
-const WINDOW_SIZE: (f32, f32) = (1100., 820.);
+const WINDOW_SIZE: (f32, f32) = (1440., 900.);
 
-const WINDOW_MIN_SIZE: (f32, f32) = (900., 700.);
+const WINDOW_MIN_SIZE: (f32, f32) = (1200., 840.);
 
 const OUTER_MARGIN: f32 = 16.;
-
-const NECK_GAP: f32 = 16.;
 
 const CLOSE_LIST_KEY: &str = "escape";
 
@@ -51,12 +56,22 @@ struct MidiLink {
     _connection: Connection,
 }
 
-/// Root view of the window. In GPUI a view is an entity that implements
-/// `Render`; it is re-rendered whenever `cx.notify()` is called on it.
 struct Root {
     forced_theme: Option<String>,
     theme: ThemeKind,
-    instrument: Instrument,
+    stage: Stage,
+    progress: Progress,
+    module: Module,
+    lesson: usize,
+    lesson_changes: usize,
+    demo: Option<Task<()>>,
+    quiz: Quiz,
+    dice: Dice,
+    quiz_feedback: Option<Feedback>,
+    quiz_stopped_by_learner: bool,
+    question_motion: Motion,
+    question_motions: usize,
+    next_question: Option<Task<()>>,
     playing: Playing,
     mouse: Mouse,
     glows: Glows,
@@ -79,10 +94,26 @@ impl Root {
                 root.close_port_list(cx);
             }
         });
+        let module = learning::notes().expect("the embedded Notes content is checked by tests");
+        let mut progress = progress::load();
+        progress.retain_known_gear(&module.gear);
+        let quiz = Quiz::new(progress.best_streak);
         Self {
             forced_theme,
             theme,
-            instrument: Instrument::default(),
+            stage: Stage::new(progress.instrument),
+            progress,
+            module,
+            lesson: 0,
+            lesson_changes: 0,
+            demo: None,
+            quiz,
+            dice: Dice::new(clock_seed()),
+            quiz_feedback: None,
+            quiz_stopped_by_learner: false,
+            question_motion: Motion::Still,
+            question_motions: 0,
+            next_question: None,
             playing: Playing::default(),
             mouse: Mouse::default(),
             glows: Glows::default(),
@@ -136,7 +167,7 @@ impl Root {
         if let Some(audio) = &self.audio {
             audio.sound().send(synth::Event::ReleaseAll(Source::Midi));
         }
-        self.playing.release_all_midi();
+        self.playing.release_all(Source::Midi);
     }
 
     fn listen_to(connection: Connection, cx: &mut Context<Self>) -> MidiLink {
@@ -162,7 +193,10 @@ impl Root {
     fn midi_played(&mut self, events: &[NoteEvent], cx: &mut Context<Self>) {
         for event in events {
             match *event {
-                NoteEvent::Down { note, .. } => self.playing.key_down(Source::Midi, note),
+                NoteEvent::Down { note, .. } => {
+                    self.playing.key_down(Source::Midi, note);
+                    self.answer(note, AnswerMethod::MidiKeyboard, cx);
+                }
                 NoteEvent::Up(note) => self.playing.key_up(Source::Midi, note),
             }
         }
@@ -203,15 +237,155 @@ impl Root {
     }
 
     fn select_instrument(&mut self, instrument: Instrument, cx: &mut Context<Self>) {
-        if self.instrument != instrument {
-            self.instrument = instrument;
+        self.stage.show(instrument);
+        self.save_instrument_if_changed();
+        cx.notify();
+    }
+
+    fn answer_on(&mut self, method: AnswerMethod, cx: &mut Context<Self>) {
+        self.stage.answer_on(method);
+        self.save_instrument_if_changed();
+        cx.notify();
+    }
+
+    fn save_instrument_if_changed(&mut self) {
+        let shown = self.stage.instrument();
+        if self.progress.instrument != shown {
+            self.progress.instrument = shown;
+            progress::save(&self.progress);
+        }
+    }
+
+    fn toggle_gear(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.progress.toggle_gear(id);
+        progress::save(&self.progress);
+        cx.notify();
+    }
+
+    fn start_quiz(&mut self, cx: &mut Context<Self>) {
+        self.next_question = None;
+        self.quiz.start(&mut self.dice);
+        self.quiz_feedback = None;
+        self.quiz_stopped_by_learner = false;
+        self.move_question(Motion::FadeIn);
+        cx.notify();
+    }
+
+    fn stop_quiz(&mut self, cx: &mut Context<Self>) {
+        self.next_question = None;
+        self.quiz.stop();
+        self.quiz_feedback = None;
+        self.quiz_stopped_by_learner = true;
+        self.move_question(Motion::Still);
+        cx.notify();
+    }
+
+    fn answer(&mut self, note: Note, press: AnswerMethod, cx: &mut Context<Self>) {
+        if !self.stage.accepts(press) {
+            return;
+        }
+        match self.quiz.answer(note) {
+            Outcome::Ignored => {}
+            Outcome::Right => {
+                self.quiz_feedback = Some(Feedback::Right);
+                self.move_question(Motion::Pulse);
+                if self.quiz.best_changed() {
+                    self.progress.best_streak = self.quiz.best();
+                    progress::save(&self.progress);
+                }
+                self.next_question = Some(cx.spawn(async move |root, cx| {
+                    cx.background_executor().timer(quiz_view::PAUSE).await;
+                    root.update(cx, |root, cx| root.ask_next_question(cx)).ok();
+                }));
+            }
+            Outcome::Wrong(played) => {
+                self.quiz_feedback = Some(Feedback::Wrong(played));
+                self.move_question(Motion::Shake);
+            }
+        }
+        cx.notify();
+    }
+
+    fn ask_next_question(&mut self, cx: &mut Context<Self>) {
+        self.quiz.next(&mut self.dice);
+        self.quiz_feedback = None;
+        self.move_question(Motion::FadeIn);
+        cx.notify();
+    }
+
+    fn move_question(&mut self, motion: Motion) {
+        self.question_motion = motion;
+        self.question_motions += 1;
+    }
+
+    fn show_lesson(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index != self.lesson && index < self.module.lessons.len() {
+            self.stop_demo();
+            self.lesson = index;
+            self.lesson_changes += 1;
             cx.notify();
         }
     }
 
-    fn mouse_pressed(&mut self, note: Note, cx: &mut Context<Self>) {
+    fn play_demo(&mut self, cx: &mut Context<Self>) {
+        self.stop_demo();
+        let lesson = &self.module.lessons[self.lesson];
+        let (steps, pace) = (lesson.demo.clone(), lesson.pace);
+        self.demo = Some(cx.spawn(async move |root, cx| {
+            let mut n = 0;
+            while let Some(moves) = learning::moves(&steps, n) {
+                if root
+                    .update(cx, |root, cx| root.demo_step(moves, cx))
+                    .is_err()
+                {
+                    break;
+                }
+                if n == steps.len() {
+                    break;
+                }
+                cx.background_executor().timer(pace).await;
+                n += 1;
+            }
+        }));
+        cx.notify();
+    }
+
+    fn stop_demo(&mut self) {
+        self.demo = None;
+        if let Some(audio) = &self.audio {
+            audio.sound().send(synth::Event::ReleaseAll(Source::Demo));
+        }
+        self.playing.release_all(Source::Demo);
+    }
+
+    fn demo_step(&mut self, moves: Moves, cx: &mut Context<Self>) {
+        let sound = self.audio.as_ref().map(Audio::sound);
+        if let Some(note) = moves.release {
+            self.playing.key_up(Source::Demo, note);
+            if let Some(sound) = &sound {
+                sound.send(synth::Event::Up {
+                    source: Source::Demo,
+                    note,
+                });
+            }
+        }
+        if let Some(note) = moves.press {
+            self.playing.key_down(Source::Demo, note);
+            if let Some(sound) = &sound {
+                sound.send(synth::Event::Down {
+                    source: Source::Demo,
+                    note,
+                    velocity: MOUSE_VELOCITY,
+                });
+            }
+        }
+        cx.notify();
+    }
+
+    fn mouse_pressed(&mut self, note: Note, instrument: AnswerMethod, cx: &mut Context<Self>) {
         let changes = self.mouse.press(note, &mut self.playing);
         self.sound_mouse_changes(changes);
+        self.answer(note, instrument, cx);
         cx.notify();
     }
 
@@ -253,6 +427,8 @@ impl Render for Root {
         let panel_width = window.viewport_size().width - px(2. * OUTER_MARGIN);
         let motion_allowed = !cx.reduce_motion();
         let glowing_at = motion_allowed.then(|| self.glows_follow_held_keys(window));
+        // A running quiz asks for a note by name: nothing on screen may name one.
+        let note_names = self.quiz.state() == learning::QuizState::Off;
         div()
             .relative()
             .size_full()
@@ -275,32 +451,65 @@ impl Render for Root {
                 div()
                     .absolute()
                     .inset_0()
+                    .p(px(OUTER_MARGIN))
                     .flex()
                     .flex_col()
-                    .justify_center()
-                    .items_center()
-                    .child(readout::readout(&theme, self.playing.last_played()))
-                    .child(keyboard_view::keyboard(
+                    .child(header_view::header(&theme, &self.picker, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .justify_center()
+                            .child(readout::readout(
+                                &theme,
+                                self.playing.last_played().filter(|_| note_names),
+                            )),
+                    )
+                    .child(div().mb(px(cards_view::GAP)).child(instrument_view::panel(
                         &theme,
                         panel_width,
                         &self.playing,
+                        self.stage.instrument(),
                         glowing_at.map(|now| (&self.glows, now)),
+                        note_names,
                         cx,
-                    ))
-                    .child(div().mt(px(NECK_GAP)).child(neck_view::neck(
-                        &theme,
-                        panel_width,
-                        &self.playing,
-                        self.instrument,
-                        cx,
-                    ))),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(OUTER_MARGIN))
-                    .right(px(OUTER_MARGIN))
-                    .child(picker_view::bar(&theme, &self.picker, cx)),
+                    )))
+                    .child(cards_view::row(
+                        lesson_view::card(
+                            &theme,
+                            &lesson_view::Shown {
+                                lessons: &self.module.lessons,
+                                current: self.lesson,
+                                changes: self.lesson_changes,
+                            },
+                            cx,
+                        ),
+                        quiz_view::card(
+                            &theme,
+                            &quiz_view::Shown {
+                                quiz: &self.quiz,
+                                method: self.stage.method(),
+                                midi_port_open: self.midi.is_some(),
+                                feedback: self.quiz_feedback,
+                                stopped_by_learner: self.quiz_stopped_by_learner,
+                                motion: if motion_allowed {
+                                    self.question_motion
+                                } else {
+                                    Motion::Still
+                                },
+                                motion_count: self.question_motions,
+                            },
+                            cx,
+                        ),
+                        gear_view::card(
+                            &theme,
+                            &gear_view::Shown {
+                                tasks: &self.module.gear,
+                                done: &self.progress.gear_done,
+                            },
+                            cx,
+                        ),
+                    )),
             )
     }
 }
@@ -331,6 +540,12 @@ fn sky(theme: &Theme) -> impl IntoElement {
                 .flex_1()
                 .bg(layer(theme.sky_middle, theme.sky_horizon)),
         )
+}
+
+fn clock_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64)
 }
 
 fn forced_theme_from_env() -> Option<String> {
@@ -376,9 +591,7 @@ fn main() {
             },
             |window, cx| cx.new(|cx| Root::new(forced_theme, window, cx)),
         )
-        // `open_window` returns a `Task`: detach it and log if opening fails.
         .detach_and_log_err(cx);
-        // A single-window app: closing the window quits.
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         cx.activate(true);
     });

@@ -1,0 +1,7 @@
+title = "Demi-ton et ton"
+paragraphs = [
+  "Un demi-ton, c'est la touche juste à côté, ou une case plus loin sur le manche. Un ton, c'est deux demi-tons. Entre {pc:E} et {pc:F}, et entre {pc:B} et {pc:C}, il n'y a pas de touche noire : ce sont des demi-tons.",
+]
+button = "Demi-ton puis ton"
+pace_ms = 550
+demo = ["E4", "F4", "-", "C4", "D4"]
