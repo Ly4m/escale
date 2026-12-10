@@ -121,8 +121,11 @@ fn content(theme: &Theme, lesson: &Lesson, cx: &mut Context<Root>) -> Div {
         }))
         .child(
             div().flex().child(
-                button(theme, "lesson-demo", format!("▶ {}", lesson.button))
-                    .on_click(cx.listener(|root, _, _, cx| root.play_demo(cx))),
+                enabled(
+                    theme,
+                    button(theme, "lesson-demo", format!("▶ {}", lesson.button)),
+                )
+                .on_click(cx.listener(|root, _, _, cx| root.play_demo(cx))),
             ),
         )
 }
@@ -137,12 +140,14 @@ fn navigation(theme: &Theme, current: usize, last: usize, cx: &mut Context<Root>
         .child(if current == 0 {
             disabled(previous)
         } else {
-            previous.on_click(cx.listener(move |root, _, _, cx| root.show_lesson(current - 1, cx)))
+            enabled(theme, previous)
+                .on_click(cx.listener(move |root, _, _, cx| root.show_lesson(current - 1, cx)))
         })
         .child(if current == last {
             disabled(next)
         } else {
-            next.on_click(cx.listener(move |root, _, _, cx| root.show_lesson(current + 1, cx)))
+            enabled(theme, next)
+                .on_click(cx.listener(move |root, _, _, cx| root.show_lesson(current + 1, cx)))
         })
 }
 
@@ -158,14 +163,27 @@ fn button(theme: &Theme, id: &'static str, label: String) -> Stateful<Div> {
         .text_color(theme.control_text)
         .text_size(px(TEXT_SIZE))
         .font_weight(FontWeight::SEMIBOLD)
-        .cursor_pointer()
-        .hover(|hovered| hovered.bg(theme.control_hover))
         .child(label)
 }
 
-fn disabled(button: Stateful<Div>) -> Stateful<Div> {
+fn enabled(theme: &Theme, button: Stateful<Div>) -> Stateful<Div> {
     button
-        .opacity(DISABLED_OPACITY)
-        .cursor_default()
-        .hover(|hovered| hovered)
+        .cursor_pointer()
+        .hover(|hovered| hovered.bg(theme.control_hover))
+}
+
+fn disabled(button: Stateful<Div>) -> Stateful<Div> {
+    button.opacity(DISABLED_OPACITY)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disabled_button_builds_without_setting_hover_twice() {
+        let theme = Theme::day();
+        disabled(button(&theme, "test", String::new()));
+        enabled(&theme, button(&theme, "test", String::new()));
+    }
 }
