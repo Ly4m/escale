@@ -19,6 +19,14 @@ pub enum KeyLook {
     Resting,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NeckLook {
+    Resting,
+    PitchClass,
+    Exact,
+    ExactHeld,
+}
+
 impl Playing {
     pub fn key_down(&mut self, source: Source, note: Note) {
         self.held_by(source).insert(note);
@@ -54,6 +62,15 @@ impl Playing {
             KeyLook::Attenuated
         } else {
             KeyLook::Resting
+        }
+    }
+
+    pub fn neck_look(&self, note: Note) -> NeckLook {
+        match self.last_played {
+            Some(last) if last == note && self.is_held(note) => NeckLook::ExactHeld,
+            Some(last) if last == note => NeckLook::Exact,
+            Some(last) if last.pitch_class() == note.pitch_class() => NeckLook::PitchClass,
+            _ => NeckLook::Resting,
         }
     }
 
@@ -395,5 +412,60 @@ mod tests {
         }
         assert_eq!(playing.look(note(50)), KeyLook::Resting);
         assert_eq!(playing.last_played(), Some(note(36)));
+    }
+
+    #[test]
+    fn the_neck_rests_until_a_note_is_played() {
+        let playing = Playing::default();
+        assert_eq!(playing.neck_look(note(60)), NeckLook::Resting);
+    }
+
+    #[test]
+    fn a_note_of_another_pitch_class_rests_on_the_neck() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(60));
+        assert_eq!(playing.neck_look(note(62)), NeckLook::Resting);
+    }
+
+    #[test]
+    fn the_same_pitch_class_in_another_octave_lights_the_pitch_class() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(60));
+        assert_eq!(playing.neck_look(note(48)), NeckLook::PitchClass);
+        assert_eq!(playing.neck_look(note(72)), NeckLook::PitchClass);
+    }
+
+    #[test]
+    fn the_last_note_is_exact_held_while_held_by_the_mouse_or_midi() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(60));
+        assert_eq!(playing.neck_look(note(60)), NeckLook::ExactHeld);
+        playing.key_up(Source::Mouse, note(60));
+        playing.key_down(Source::Midi, note(60));
+        assert_eq!(playing.neck_look(note(60)), NeckLook::ExactHeld);
+    }
+
+    #[test]
+    fn the_last_note_is_exact_after_its_release() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Midi, note(60));
+        playing.key_up(Source::Midi, note(60));
+        assert_eq!(playing.neck_look(note(60)), NeckLook::Exact);
+    }
+
+    #[test]
+    fn a_held_note_that_is_not_the_last_one_rests_on_the_neck() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(62));
+        playing.key_down(Source::Mouse, note(60));
+        assert_eq!(playing.neck_look(note(62)), NeckLook::Resting);
+    }
+
+    #[test]
+    fn a_held_note_sharing_the_last_pitch_class_only_lights_the_pitch_class() {
+        let mut playing = Playing::default();
+        playing.key_down(Source::Mouse, note(48));
+        playing.key_down(Source::Mouse, note(60));
+        assert_eq!(playing.neck_look(note(48)), NeckLook::PitchClass);
     }
 }
