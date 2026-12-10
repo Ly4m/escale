@@ -35,12 +35,21 @@ pub fn panel(
     playing: &Playing,
     instrument: Instrument,
     glows: Option<(&Glows, Instant)>,
+    note_names: bool,
     cx: &mut Context<Root>,
 ) -> Div {
     let inner_width = panel_width - px(2. * PANEL_PADDING);
     let body = match instrument.tuning() {
-        Some(tuning) => neck_view::neck(theme, inner_width, playing, instrument, tuning, cx),
-        None => keyboard_view::keyboard(theme, inner_width, playing, glows, cx),
+        Some(tuning) => neck_view::neck(
+            theme,
+            inner_width,
+            playing,
+            instrument,
+            tuning,
+            note_names,
+            cx,
+        ),
+        None => keyboard_view::keyboard(theme, inner_width, playing, glows, note_names, cx),
     };
     surface::panel(theme)
         .w(panel_width)
@@ -49,11 +58,11 @@ pub fn panel(
         .p(px(PANEL_PADDING))
         .flex()
         .flex_col()
-        .child(header(theme, instrument, cx))
+        .child(header(theme, instrument, note_names, cx))
         .child(body.h(px(BODY_HEIGHT)).flex_none())
 }
 
-fn header(theme: &Theme, shown: Instrument, cx: &mut Context<Root>) -> Div {
+fn header(theme: &Theme, shown: Instrument, note_names: bool, cx: &mut Context<Root>) -> Div {
     div()
         .h(px(HEADER_HEIGHT))
         .flex_none()
@@ -64,7 +73,12 @@ fn header(theme: &Theme, shown: Instrument, cx: &mut Context<Root>) -> Div {
         .text_size(px(CAPTION_SIZE))
         .text_color(theme.text_soft)
         .child(instrument_switch(theme, shown, cx))
-        .children(shown.tuning().map(neck_view::tuning_caption))
+        .children(
+            shown
+                .tuning()
+                .filter(|_| note_names)
+                .map(neck_view::tuning_caption),
+        )
 }
 
 fn instrument_switch(theme: &Theme, selected: Instrument, cx: &mut Context<Root>) -> Div {

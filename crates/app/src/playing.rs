@@ -16,14 +16,12 @@ pub struct Playing {
 pub enum KeyLook {
     Held,
     LastPlayed,
-    Attenuated,
     Resting,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NeckLook {
     Resting,
-    PitchClass,
     Exact,
     ExactHeld,
 }
@@ -64,8 +62,6 @@ impl Playing {
             KeyLook::Held
         } else if self.last_played == Some(note) {
             KeyLook::LastPlayed
-        } else if self.last_played.map(Note::pitch_class) == Some(note.pitch_class()) {
-            KeyLook::Attenuated
         } else {
             KeyLook::Resting
         }
@@ -75,7 +71,6 @@ impl Playing {
         match self.last_played {
             Some(last) if last == note && self.is_held(note) => NeckLook::ExactHeld,
             Some(last) if last == note => NeckLook::Exact,
-            Some(last) if last.pitch_class() == note.pitch_class() => NeckLook::PitchClass,
             _ => NeckLook::Resting,
         }
     }
@@ -290,14 +285,14 @@ mod tests {
     }
 
     #[test]
-    fn a_key_looks_held_then_last_played_then_attenuated_then_resting() {
+    fn a_key_looks_held_then_last_played_and_its_other_octaves_rest() {
         let mut playing = Playing::default();
         playing.key_down(Source::Mouse, note(69));
         assert_eq!(playing.look(note(69)), KeyLook::Held);
         playing.key_up(Source::Mouse, note(69));
         assert_eq!(playing.look(note(69)), KeyLook::LastPlayed);
-        assert_eq!(playing.look(note(81)), KeyLook::Attenuated);
-        assert_eq!(playing.look(note(57)), KeyLook::Attenuated);
+        assert_eq!(playing.look(note(81)), KeyLook::Resting);
+        assert_eq!(playing.look(note(57)), KeyLook::Resting);
         assert_eq!(playing.look(note(70)), KeyLook::Resting);
     }
 
@@ -438,16 +433,13 @@ mod tests {
     }
 
     #[test]
-    fn a_midi_note_below_the_keyboard_holds_no_key_and_attenuates_its_pitch_class() {
+    fn a_midi_note_below_the_keyboard_holds_and_lights_no_key() {
         let mut playing = Playing::default();
         playing.key_down(Source::Midi, note(36));
         for midi in 48..=84 {
             assert!(!playing.is_held(note(midi)));
+            assert_eq!(playing.look(note(midi)), KeyLook::Resting);
         }
-        for do_on_screen in [48, 60, 72, 84] {
-            assert_eq!(playing.look(note(do_on_screen)), KeyLook::Attenuated);
-        }
-        assert_eq!(playing.look(note(50)), KeyLook::Resting);
         assert_eq!(playing.last_played(), Some(note(36)));
     }
 
@@ -465,11 +457,11 @@ mod tests {
     }
 
     #[test]
-    fn the_same_pitch_class_in_another_octave_lights_the_pitch_class() {
+    fn the_same_pitch_class_in_another_octave_rests_on_the_neck() {
         let mut playing = Playing::default();
         playing.key_down(Source::Mouse, note(60));
-        assert_eq!(playing.neck_look(note(48)), NeckLook::PitchClass);
-        assert_eq!(playing.neck_look(note(72)), NeckLook::PitchClass);
+        assert_eq!(playing.neck_look(note(48)), NeckLook::Resting);
+        assert_eq!(playing.neck_look(note(72)), NeckLook::Resting);
     }
 
     #[test]
@@ -496,13 +488,5 @@ mod tests {
         playing.key_down(Source::Mouse, note(62));
         playing.key_down(Source::Mouse, note(60));
         assert_eq!(playing.neck_look(note(62)), NeckLook::Resting);
-    }
-
-    #[test]
-    fn a_held_note_sharing_the_last_pitch_class_only_lights_the_pitch_class() {
-        let mut playing = Playing::default();
-        playing.key_down(Source::Mouse, note(48));
-        playing.key_down(Source::Mouse, note(60));
-        assert_eq!(playing.neck_look(note(48)), NeckLook::PitchClass);
     }
 }

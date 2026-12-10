@@ -19,8 +19,6 @@ pub const NOTE_SATURATION: f32 = 0.55;
 
 pub const NOTE_LIGHTNESS: f32 = 0.68;
 
-pub const ATTENUATED_NOTE_COLOUR_SHARE: f32 = 0.40;
-
 pub const HELD_DARKENING: f32 = 0.10;
 
 pub const INK: Hsla = hsl(264., 0.11, 0.09);
@@ -53,10 +51,6 @@ pub fn held_note_colour(pitch_class: PitchClass) -> Hsla {
         l: colour.l - HELD_DARKENING,
         ..colour
     }
-}
-
-pub fn attenuated_note_colour(pitch_class: PitchClass, resting: Hsla) -> Hsla {
-    resting.blend(note_colour(pitch_class).opacity(ATTENUATED_NOTE_COLOUR_SHARE))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -259,20 +253,6 @@ mod tests {
             let (full, held) = (note_colour(pitch_class), held_note_colour(pitch_class));
             assert_eq!((held.h, held.s, held.a), (full.h, full.s, full.a));
             assert!(held.l < full.l && held.l > 0.5);
-        }
-    }
-
-    #[test]
-    fn an_attenuated_key_sits_between_its_resting_colour_and_the_note_colour() {
-        let theme = Theme::day();
-        for resting in [theme.white_key, theme.black_key] {
-            let la = PitchClass::new(9);
-            let attenuated = attenuated_note_colour(la, resting);
-            assert_eq!(attenuated.a, 1.);
-            assert_ne!(attenuated, resting);
-            assert_ne!(attenuated, note_colour(la));
-            let (low, high) = (resting.l.min(NOTE_LIGHTNESS), resting.l.max(NOTE_LIGHTNESS));
-            assert!(low < attenuated.l && attenuated.l < high);
         }
     }
 }

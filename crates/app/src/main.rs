@@ -427,6 +427,8 @@ impl Render for Root {
         let panel_width = window.viewport_size().width - px(2. * OUTER_MARGIN);
         let motion_allowed = !cx.reduce_motion();
         let glowing_at = motion_allowed.then(|| self.glows_follow_held_keys(window));
+        // A running quiz asks for a note by name: nothing on screen may name one.
+        let note_names = self.quiz.state() == learning::QuizState::Off;
         div()
             .relative()
             .size_full()
@@ -458,7 +460,10 @@ impl Render for Root {
                             .flex()
                             .flex_none()
                             .justify_center()
-                            .child(readout::readout(&theme, self.playing.last_played())),
+                            .child(readout::readout(
+                                &theme,
+                                self.playing.last_played().filter(|_| note_names),
+                            )),
                     )
                     .child(div().mb(px(cards_view::GAP)).child(instrument_view::panel(
                         &theme,
@@ -466,6 +471,7 @@ impl Render for Root {
                         &self.playing,
                         self.stage.instrument(),
                         glowing_at.map(|now| (&self.glows, now)),
+                        note_names,
                         cx,
                     )))
                     .child(cards_view::row(
