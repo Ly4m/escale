@@ -111,7 +111,6 @@ mod tests {
             .positions(PitchClass::new(0), 12)
             .map(|position| (position.string, position.fret))
             .collect();
-        // La string fret 3, Mi string fret 8, Do string open and fret 12, Sol string fret 5.
         assert_eq!(found, [(0, 3), (1, 8), (2, 0), (2, 12), (3, 5)]);
     }
 

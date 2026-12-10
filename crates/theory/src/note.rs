@@ -14,7 +14,6 @@ pub enum Notation {
     Letters,
 }
 
-// Index = number of semitones above Do/C.
 const SOLFEGE_SHARP: [&str; 12] = [
     "Do", "Do♯", "Ré", "Ré♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si",
 ];
@@ -139,7 +138,6 @@ mod tests {
         assert_eq!(c_sharp.flat_name(Notation::Solfege), "Ré♭");
         assert_eq!(c_sharp.name(Notation::Letters), "C♯");
         assert_eq!(c_sharp.flat_name(Notation::Letters), "D♭");
-        // Naturals have a single spelling.
         for pc in PitchClass::ALL.into_iter().filter(|pc| pc.is_natural()) {
             assert_eq!(pc.name(Notation::Solfege), pc.flat_name(Notation::Solfege));
         }
@@ -150,7 +148,6 @@ mod tests {
         let middle_c = Note::from_midi(60);
         assert_eq!(middle_c.pitch_class(), PitchClass::new(0));
         assert_eq!(middle_c.octave(), 4);
-        // Si3 is one semitone below Do4: the octave number changes at Do.
         assert_eq!(Note::from_midi(59).octave(), 3);
         assert_eq!(Note::from_midi(0).octave(), -1);
         assert_eq!(Note::from_midi(200).midi(), 127);
