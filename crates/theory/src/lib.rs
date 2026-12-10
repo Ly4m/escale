@@ -10,5 +10,5 @@ mod neck;
 mod note;
 
 pub use keyboard::{BLACK_KEY_WIDTH, Key, Keyboard};
-pub use neck::{Position, Tuning};
+pub use neck::{Position, Tuning, fret_line};
 pub use note::{Notation, Note, PitchClass};
