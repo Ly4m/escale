@@ -1,0 +1,7 @@
+title = "Les 7 notes naturelles"
+paragraphs = [
+  "Il y a 7 notes qui ont un nom à elles : {naturals}, puis ça recommence. Le nom anglais est celui que tu liras sur ton KeyStep, ton Circuit et les grilles d'accords. Ce sont les touches blanches du clavier.",
+]
+button = "Écouter"
+pace_ms = 420
+demo = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"]

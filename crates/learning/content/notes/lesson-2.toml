@@ -1,0 +1,7 @@
+title = "Dièses et bémols"
+paragraphs = [
+  "Entre certaines notes, il y a une note « entre deux » : ce sont les touches noires. {sharp:C#} (dièse, un peu plus haut que {pc:C}) est la même note que {flat:C#} (bémol, un peu plus bas que {pc:D}). Deux noms pour un seul son : c'est l'enharmonie.",
+]
+button = "Écouter {pc:C} puis {sharp:C#}"
+pace_ms = 700
+demo = ["C4", "C#4"]

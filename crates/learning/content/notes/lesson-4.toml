@@ -1,0 +1,8 @@
+title = "L'octave"
+paragraphs = [
+  "Après 12 demi-tons, tu retombes sur la même note, plus aiguë : c'est l'octave. Sa fréquence double : {note:A3} sonne à {hz:A3}, {note:A4} à {hz:A4}. Sur la guitare, c'est la case 12.",
+  "Attention : la documentation de ton KeyStep numérote les octaves autrement. La touche que l'appli appelle {note:C4}, elle l'appelle {arturia:C4}.",
+]
+button = "Écouter {note:A3} puis {note:A4}"
+pace_ms = 800
+demo = ["A3", "A4"]
