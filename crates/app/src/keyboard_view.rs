@@ -1,21 +1,16 @@
 use std::time::Instant;
 
 use gpui::{
-    BoxShadow, Context, Div, FontWeight, Hsla, MouseButton, MouseMoveEvent, Pixels, div, point,
-    prelude::*, px,
+    Context, Div, FontWeight, Hsla, MouseButton, MouseMoveEvent, Pixels, div, prelude::*, px,
 };
+use learning::AnswerMethod;
 use theory::{Key, Keyboard, Notation, Note, PitchClass};
 
 use crate::Root;
 use crate::glow::Glows;
+use crate::instrument_view::BODY_HEIGHT;
 use crate::playing::{KeyLook, Playing};
 use crate::theme::{self, Theme};
-
-const PANEL_HEIGHT: f32 = 210.;
-
-const PANEL_PADDING: f32 = 12.;
-
-const PANEL_RADIUS: f32 = 16.;
 
 const KEY_RADIUS: f32 = 5.;
 
@@ -57,14 +52,14 @@ fn fill(note: Note, look: KeyLook, resting: Hsla) -> Hsla {
 
 pub fn keyboard(
     theme: &Theme,
-    panel_width: Pixels,
+    inner_width: Pixels,
     playing: &Playing,
     glows: Option<(&Glows, Instant)>,
     cx: &mut Context<Root>,
-) -> impl IntoElement {
+) -> Div {
     let keyboard = Keyboard::KEYS_37;
-    let scale = (panel_width - px(2. * PANEL_PADDING)) / keyboard.width();
-    let white_height = px(PANEL_HEIGHT - 2. * PANEL_PADDING);
+    let scale = inner_width / keyboard.width();
+    let white_height = px(BODY_HEIGHT);
     let place = |key: &Key, height: Pixels, resting: Hsla| {
         let note = key.note;
         let stationary_mouse_target = div()
@@ -75,7 +70,9 @@ pub fn keyboard(
             .h(height)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |root, _, _, cx| root.mouse_pressed(note, cx)),
+                cx.listener(move |root, _, _, cx| {
+                    root.mouse_pressed(note, AnswerMethod::Keyboard, cx)
+                }),
             )
             .on_mouse_move(cx.listener(move |root, event: &MouseMoveEvent, _, cx| {
                 root.mouse_moved_over_key(event, note, cx);
@@ -116,26 +113,12 @@ pub fn keyboard(
         })
         .collect();
     div()
-        .w(panel_width)
-        .h(px(PANEL_HEIGHT))
-        .p(px(PANEL_PADDING))
-        .rounded(px(PANEL_RADIUS))
-        .bg(theme.panel)
-        .shadow(vec![BoxShadow {
-            color: theme.panel_shadow,
-            offset: point(px(0.), px(8.)),
-            blur_radius: px(28.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
-        .child(
-            div()
-                .relative()
-                .size_full()
-                .children(white_keys)
-                .children(black_keys)
-                .children(halos),
-        )
+        .relative()
+        .w(inner_width)
+        .h(white_height)
+        .children(white_keys)
+        .children(black_keys)
+        .children(halos)
 }
 
 fn lowered_by(look: KeyLook) -> f32 {

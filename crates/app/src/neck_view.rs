@@ -1,25 +1,15 @@
-use gpui::{
-    BoxShadow, Context, Div, FontWeight, MouseButton, MouseMoveEvent, Pixels, div, point,
-    prelude::*, px,
-};
+use gpui::{Context, Div, FontWeight, MouseButton, MouseMoveEvent, Pixels, div, prelude::*, px};
+use learning::{AnswerMethod, Instrument};
 use theory::{Notation, Note, Position, Tuning, fret_line};
 
 use crate::Root;
+use crate::instrument_view::BODY_HEIGHT;
 use crate::playing::{NeckLook, Playing};
 use crate::theme::{self, Theme};
 
-pub const NECK_PANEL_HEIGHT: f32 = 300.;
-
-const PANEL_PADDING: f32 = 12.;
-
-const PANEL_RADIUS: f32 = 16.;
-
-const HEADER_HEIGHT: f32 = 40.;
-
 const FRET_NUMBERS_HEIGHT: f32 = 16.;
 
-const NECK_AREA_HEIGHT: f32 =
-    NECK_PANEL_HEIGHT - 2. * PANEL_PADDING - HEADER_HEIGHT - FRET_NUMBERS_HEIGHT;
+const NECK_AREA_HEIGHT: f32 = BODY_HEIGHT - FRET_NUMBERS_HEIGHT;
 
 const OPEN_ZONE_WIDTH: f32 = 56.;
 
@@ -40,8 +30,6 @@ const INLAY_FRETS: [u8; 4] = [3, 5, 7, 9];
 
 const DOUBLE_INLAY_FRET: u8 = 12;
 
-const CAPTION_SIZE: f32 = 13.;
-
 const FRET_NUMBER_SIZE: f32 = 11.;
 
 const OPEN_NAME_SOLFEGE_SIZE: f32 = 10.;
@@ -59,16 +47,6 @@ const CIRCLE_SOLFEGE_SIZE: f32 = 10.;
 const CIRCLE_LETTERS_SIZE: f32 = 9.;
 
 const UKULELE_STRING_THICKNESS: f32 = 1.8;
-
-const SWITCH_HEIGHT: f32 = 28.;
-
-const SWITCH_PADDING: f32 = 3.;
-
-const SWITCH_SEGMENT_WIDTH: f32 = 84.;
-
-const SWITCH_TEXT_SIZE: f32 = 13.;
-
-const CAPTION_GAP: f32 = 16.;
 
 const CAPTION_PREFIX: &str = "Accordage standard : ";
 
@@ -127,35 +105,10 @@ pub fn tuning_caption(tuning: Tuning) -> String {
     )
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Instrument {
-    #[default]
-    Guitar,
-    Ukulele,
-}
-
-impl Instrument {
-    pub const ALL: [Instrument; 2] = [Instrument::Guitar, Instrument::Ukulele];
-
-    pub fn tuning(self) -> Tuning {
-        match self {
-            Instrument::Guitar => Tuning::GUITAR,
-            Instrument::Ukulele => Tuning::UKULELE,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Instrument::Guitar => "Guitare",
-            Instrument::Ukulele => "Ukulélé",
-        }
-    }
-}
-
 fn string_thickness(instrument: Instrument, index: usize) -> f32 {
     match instrument {
         Instrument::Guitar => 1. + 0.35 * index as f32,
-        Instrument::Ukulele => UKULELE_STRING_THICKNESS,
+        Instrument::Keyboard | Instrument::Ukulele => UKULELE_STRING_THICKNESS,
     }
 }
 
@@ -165,90 +118,27 @@ fn row_height(tuning: Tuning) -> f32 {
 
 pub fn neck(
     theme: &Theme,
-    panel_width: Pixels,
+    inner_width: Pixels,
     playing: &Playing,
     instrument: Instrument,
+    tuning: Tuning,
     cx: &mut Context<Root>,
-) -> impl IntoElement {
-    let inner_width = f32::from(panel_width) - 2. * PANEL_PADDING;
+) -> Div {
+    let inner_width = f32::from(inner_width);
     let cells = cell_edges_by_fret(inner_width);
     div()
-        .w(panel_width)
-        .h(px(NECK_PANEL_HEIGHT))
-        .p(px(PANEL_PADDING))
-        .rounded(px(PANEL_RADIUS))
-        .bg(theme.panel)
-        .shadow(vec![BoxShadow {
-            color: theme.panel_shadow,
-            offset: point(px(0.), px(8.)),
-            blur_radius: px(28.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
         .flex()
         .flex_col()
-        .child(header(theme, instrument, cx))
         .child(fret_numbers(theme, &cells))
         .child(neck_area(
             theme,
             instrument,
+            tuning,
             inner_width,
             &cells,
             playing,
             cx,
         ))
-}
-
-fn header(theme: &Theme, instrument: Instrument, cx: &mut Context<Root>) -> Div {
-    div()
-        .h(px(HEADER_HEIGHT))
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(px(CAPTION_GAP))
-        .font_family(theme::FONT_TEXT)
-        .text_size(px(CAPTION_SIZE))
-        .text_color(theme.text_soft)
-        .child(instrument_switch(theme, instrument, cx))
-        .child(tuning_caption(instrument.tuning()))
-}
-
-fn instrument_switch(theme: &Theme, selected: Instrument, cx: &mut Context<Root>) -> Div {
-    let segments = Instrument::ALL.into_iter().map(|instrument| {
-        let is_selected = instrument == selected;
-        div()
-            .id(instrument.label())
-            .w(px(SWITCH_SEGMENT_WIDTH))
-            .h_full()
-            .flex()
-            .justify_center()
-            .items_center()
-            .rounded_full()
-            .text_size(px(SWITCH_TEXT_SIZE))
-            .font_weight(FontWeight::SEMIBOLD)
-            .when(is_selected, |segment| {
-                segment.bg(theme.control_text).text_color(theme.menu)
-            })
-            .when(!is_selected, |segment| {
-                segment
-                    .text_color(theme.control_text)
-                    .cursor_pointer()
-                    .hover(|hovered| hovered.bg(theme.control_hover))
-                    .on_click(cx.listener(move |root, _, _, cx| {
-                        root.select_instrument(instrument, cx);
-                    }))
-            })
-            .child(instrument.label())
-    });
-    div()
-        .h(px(SWITCH_HEIGHT + 2. * SWITCH_PADDING))
-        .flex_none()
-        .flex()
-        .items_center()
-        .p(px(SWITCH_PADDING))
-        .rounded_full()
-        .bg(theme.control)
-        .children(segments)
 }
 
 fn fret_numbers(theme: &Theme, cells: &[CellEdges]) -> Div {
@@ -277,12 +167,12 @@ fn fret_numbers(theme: &Theme, cells: &[CellEdges]) -> Div {
 fn neck_area(
     theme: &Theme,
     instrument: Instrument,
+    tuning: Tuning,
     inner_width: f32,
     cells: &[CellEdges],
     playing: &Playing,
     cx: &mut Context<Root>,
 ) -> Div {
-    let tuning = instrument.tuning();
     let span = span(inner_width);
     let neck_end = fret_line_x(span, LAST_FRET);
     let string_count = tuning.open_strings.len();
@@ -399,7 +289,7 @@ fn position_cell(
         .h(px(row_height))
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(move |root, _, _, cx| root.mouse_pressed(note, cx)),
+            cx.listener(move |root, _, _, cx| root.mouse_pressed(note, AnswerMethod::Neck, cx)),
         )
         .on_mouse_move(cx.listener(move |root, event: &MouseMoveEvent, _, cx| {
             root.mouse_moved_over_key(event, note, cx);
@@ -487,7 +377,7 @@ fn lit_circle(note: Note, look: NeckLook, row_height: f32, open: bool, cell: Cel
 mod tests {
     use super::*;
 
-    const MINIMUM_PANEL_INNER_WIDTH: f32 = 900. - 2. * 16. - 2. * PANEL_PADDING;
+    const MINIMUM_PANEL_INNER_WIDTH: f32 = 1200. - 2. * 16. - 2. * 12.;
 
     #[test]
     fn the_guitar_caption_lists_the_strings_from_the_lowest() {
@@ -506,23 +396,10 @@ mod tests {
     }
 
     #[test]
-    fn the_guitar_uses_the_guitar_tuning_and_its_label() {
-        assert_eq!(Instrument::Guitar.tuning(), Tuning::GUITAR);
-        assert_eq!(Instrument::Guitar.label(), "Guitare");
-    }
-
-    #[test]
-    fn the_ukulele_uses_the_ukulele_tuning_and_its_label() {
-        assert_eq!(Instrument::Ukulele.tuning(), Tuning::UKULELE);
-        assert_eq!(Instrument::Ukulele.label(), "Ukulélé");
-    }
-
-    #[test]
     fn the_ukulele_neck_spreads_four_strings_over_the_same_area() {
-        let row = |instrument: Instrument| row_height(instrument.tuning());
-        assert!((row(Instrument::Guitar) - 36.).abs() < 2.);
-        assert!((row(Instrument::Ukulele) - 54.).abs() < 2.);
-        assert!((row(Instrument::Ukulele) * 4. - NECK_AREA_HEIGHT).abs() < 1e-3);
+        assert!((row_height(Tuning::GUITAR) - 36.).abs() < 2.);
+        assert!((row_height(Tuning::UKULELE) - 54.).abs() < 2.);
+        assert!((row_height(Tuning::UKULELE) * 4. - NECK_AREA_HEIGHT).abs() < 1e-3);
     }
 
     #[test]
@@ -574,9 +451,9 @@ mod tests {
     }
 
     #[test]
-    fn at_the_minimum_window_width_the_fret_12_cell_is_about_46_px() {
+    fn at_the_minimum_window_width_the_fret_12_cell_is_about_64_px() {
         let cell = cell_edges_by_fret(MINIMUM_PANEL_INNER_WIDTH)[12];
-        assert!((cell.right - cell.left - 46.).abs() < 1., "{cell:?}");
+        assert!((cell.right - cell.left - 64.).abs() < 1., "{cell:?}");
     }
 
     #[test]

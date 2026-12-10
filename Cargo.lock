@@ -1181,6 +1181,7 @@ dependencies = [
  "crossbeam-queue",
  "gpui",
  "gpui_platform",
+ "learning",
  "midir",
  "objc2-app-kit 0.3.2",
  "synth",
