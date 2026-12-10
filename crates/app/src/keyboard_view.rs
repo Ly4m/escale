@@ -85,9 +85,7 @@ pub fn keyboard(
             theme,
         ))
     };
-    // No z-index in GPUI: later siblings paint on top. The halos of the white
-    // keys come before the black keys, so that a black key hides the part of
-    // a neighbour's halo that would otherwise cross it.
+    // No z-index in GPUI: later siblings paint on top.
     let (black, white): (Vec<Key>, Vec<Key>) = keyboard.keys().partition(|key| key.is_black);
     let white_keys: Vec<Div> = white
         .iter()

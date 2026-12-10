@@ -125,7 +125,6 @@ impl Stage {
         }
     }
 
-    /// Whether a press made with `press` counts as a quiz answer.
     pub fn accepts(&self, press: AnswerMethod) -> bool {
         self.method == press
     }

@@ -97,6 +97,8 @@ mod tests {
             instrument: Instrument::Ukulele,
             best_streak: 7,
             gear_done: ["u1", "k2"].map(String::from).into(),
+            midi_port: Some("-1234567".to_string()),
+            completed_modules: ["notes"].map(String::from).into(),
         }
     }
 

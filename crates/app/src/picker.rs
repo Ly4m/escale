@@ -147,6 +147,14 @@ mod tests {
     }
 
     #[test]
+    fn at_startup_a_remembered_port_missing_from_the_scan_is_not_opened() {
+        let mut picker = Picker::new(vec![keystep(), circuit()]);
+        assert_eq!(picker.pick(&id("unplugged")), Pick::Keep);
+        assert_eq!(picker.chosen(), None);
+        assert!(!picker.is_list_open());
+    }
+
+    #[test]
     fn with_no_midi_keyboard_the_list_is_empty() {
         let picker = Picker::new(Vec::new());
         assert_eq!(picker.chosen(), None);

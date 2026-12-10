@@ -90,6 +90,10 @@ _Avoid_: Fret (a fret is only half of a position), location, spot
 One unit of the learning path, covering one subject: Notes, Intervalles, Gammes, Accords, Rythme. French: *module*.
 _Avoid_: Chapter, course, unit; for code, always say "Rust module"
 
+**Completed module**:
+A module the learner has marked as done with the button on its last lesson; it survives a relaunch and can be unmarked. French: *module terminé*.
+_Avoid_: Finished, mastered, passed
+
 **Lesson**:
 One card inside a module: a single idea explained in a few sentences, with a demo. A module holds several lessons. French: *leçon*.
 _Avoid_: Card, page, chapter

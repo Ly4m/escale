@@ -57,8 +57,7 @@ impl Keyboard {
         })
     }
 
-    /// Total width in white-key widths (22.0 for [`Keyboard::KEYS_37`]):
-    /// only white keys take up room, black keys sit on top of them.
+    /// Total width in white-key widths (22.0 for [`Keyboard::KEYS_37`]).
     pub fn width(&self) -> f32 {
         self.keys().filter(|key| !key.is_black).count() as f32
     }

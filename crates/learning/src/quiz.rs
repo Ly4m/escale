@@ -13,7 +13,6 @@ pub enum Outcome {
     /// The quiz was not asking.
     Ignored,
     Right,
-    /// Wrong; carries the pitch class that was actually played.
     Wrong(PitchClass),
 }
 
@@ -129,7 +128,6 @@ impl Quiz {
         self.best
     }
 
-    /// Whether the last answer raised the record.
     pub fn best_changed(&self) -> bool {
         self.best_changed
     }

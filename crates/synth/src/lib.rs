@@ -15,7 +15,6 @@ use voice::{Params, Voice};
 pub enum Source {
     Mouse,
     Midi,
-    /// A lesson demo played by the app itself.
     Demo,
 }
 
@@ -29,7 +28,6 @@ pub enum Event {
     },
     /// A key goes up: releases every held voice of that source and note.
     Up { source: Source, note: Note },
-    /// Releases every held voice of that source.
     ReleaseAll(Source),
 }
 
@@ -66,7 +64,7 @@ pub struct Synth {
 }
 
 impl Synth {
-    /// Builds a synth for `sample_rate` hertz. All allocation happens here.
+    /// Builds a synth for `sample_rate` hertz.
     pub fn new(sample_rate: u32) -> Self {
         let params = Params::new(sample_rate.max(1) as f32);
         let echo_len = ((ECHO_SECONDS * params.sample_rate).round() as usize).max(1);

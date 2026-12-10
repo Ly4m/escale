@@ -1,9 +1,3 @@
-//! Learning: everything about teaching that is pure and needs no GUI.
-//!
-//! Content parsing and placeholder expansion, the quiz, the stage (which
-//! instrument is shown and where the quiz is answered) and the progress file.
-//! Builds and tests on any OS.
-
 mod content;
 mod demo;
 mod dice;

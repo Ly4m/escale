@@ -46,9 +46,6 @@ impl fmt::Display for ParseNoteError {
 
 impl std::error::Error for ParseNoteError {}
 
-/// Reads a letter `A`–`G` and an optional accidental from the start of `s`.
-/// Returns the semitones above Do/C of the letter, the accidental's shift
-/// (+1 sharp, -1 flat, 0 none) and the rest of the text.
 fn split_name(s: &str) -> Result<(u8, i8, &str), ParseNoteError> {
     let mut chars = s.chars();
     let letter = match chars.next() {
