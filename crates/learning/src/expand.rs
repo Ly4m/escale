@@ -1,8 +1,6 @@
 use crate::spelling::{arturia_label, inline, note_inline};
 use theory::{Notation, Note, PitchClass, Tuning};
 
-/// Replaces every placeholder in `text`. The error says what is wrong, not
-/// where: the caller adds the file name.
 pub fn expand(text: &str) -> Result<String, String> {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;

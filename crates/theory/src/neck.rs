@@ -1,9 +1,3 @@
-//! Fretted instruments.
-//!
-//! On a guitar or ukulele neck, each fret raises the string by one semitone.
-//! So the note at (string, fret) is simply the open string plus `fret`
-//! semitones, and fret 12 is the open string one octave higher.
-
 use crate::note::{Note, PitchClass};
 
 /// The open-string notes of an instrument, listed from the top line of a
@@ -22,7 +16,6 @@ pub struct Position {
 }
 
 impl Tuning {
-    /// Standard guitar: Mi4 Si3 Sol3 Ré3 La2 Mi2 (E B G D A E).
     pub const GUITAR: Tuning = Tuning {
         open_strings: &[
             Note::from_midi(64),
@@ -34,8 +27,6 @@ impl Tuning {
         ],
     };
 
-    /// Standard ukulele: La4 Mi4 Do4 Sol4 (A E C G). The tuning is
-    /// *re-entrant*: the last string (Sol4) is higher than the one before it.
     pub const UKULELE: Tuning = Tuning {
         open_strings: &[
             Note::from_midi(69),
@@ -45,8 +36,6 @@ impl Tuning {
         ],
     };
 
-    /// The note sounding at a position: open string + one semitone per fret.
-    ///
     /// # Panics
     /// If `position.string` is not a string of this tuning.
     pub fn note_at(&self, position: Position) -> Note {

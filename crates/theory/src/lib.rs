@@ -1,8 +1,4 @@
 //! Music theory engine: pure data and arithmetic, no UI, no I/O.
-//!
-//! Everything the app displays about notes is computed here, never typed by
-//! hand in a lesson. Scope grows with the modules: for now, only what the
-//! "Notes" module needs.
 
 mod keyboard;
 pub mod midi;
