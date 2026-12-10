@@ -66,6 +66,17 @@ impl Tuning {
     }
 }
 
+/// Where fret `fret` sits along the fretted length, as a fraction of the
+/// distance from the nut (0) to fret 12 (1).
+///
+/// A string of length `L` fretted at `f` sounds `f` semitones higher, so its
+/// vibrating length is `L / 2^(f/12)`. The fret is `L × (1 − 2^(−f/12))` from
+/// the nut; dividing by the same quantity at fret 12 (`L / 2`) normalises it.
+pub fn fret_line(fret: u8) -> f32 {
+    let from_nut = |fret: u8| 1. - 2f32.powf(-f32::from(fret) / 12.);
+    from_nut(fret) / from_nut(12)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,5 +113,19 @@ mod tests {
             .collect();
         // La string fret 3, Mi string fret 8, Do string open and fret 12, Sol string fret 5.
         assert_eq!(found, [(0, 3), (1, 8), (2, 0), (2, 12), (3, 5)]);
+    }
+
+    #[test]
+    fn the_nut_is_at_zero_and_the_octave_fret_at_one() {
+        assert_eq!(fret_line(0), 0.);
+        assert!((fret_line(12) - 1.).abs() < 1e-6);
+    }
+
+    #[test]
+    fn every_fret_cell_is_narrower_than_the_one_before() {
+        let widths: Vec<f32> = (1..=12).map(|f| fret_line(f) - fret_line(f - 1)).collect();
+        for pair in widths.windows(2) {
+            assert!(pair[1] < pair[0], "{pair:?}");
+        }
     }
 }

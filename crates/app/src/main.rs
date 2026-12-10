@@ -4,6 +4,7 @@ mod audio;
 mod glow;
 mod keyboard_view;
 mod midi_input;
+mod neck_view;
 mod picker;
 mod picker_view;
 mod playing;
@@ -24,6 +25,7 @@ use theory::{Keyboard, Note};
 use crate::audio::{Audio, MOUSE_VELOCITY};
 use crate::glow::Glows;
 use crate::midi_input::Connection;
+use crate::neck_view::Instrument;
 use crate::picker::{Pick, Picker, PortId, Rescan};
 use crate::playing::{KeyChanges, Mouse, Playing, Source};
 use crate::theme::{Theme, ThemeKind};
@@ -34,11 +36,13 @@ const UPPER_SKY_HEIGHT_RATIO: f32 = 0.55;
 
 const TOP_TO_BOTTOM_DEGREES: f32 = 180.;
 
-const WINDOW_SIZE: (f32, f32) = (1100., 720.);
+const WINDOW_SIZE: (f32, f32) = (1100., 820.);
 
-const WINDOW_MIN_SIZE: (f32, f32) = (900., 560.);
+const WINDOW_MIN_SIZE: (f32, f32) = (900., 700.);
 
 const OUTER_MARGIN: f32 = 16.;
+
+const NECK_GAP: f32 = 16.;
 
 const CLOSE_LIST_KEY: &str = "escape";
 
@@ -52,6 +56,7 @@ struct MidiLink {
 struct Root {
     forced_theme: Option<String>,
     theme: ThemeKind,
+    instrument: Instrument,
     playing: Playing,
     mouse: Mouse,
     glows: Glows,
@@ -77,6 +82,7 @@ impl Root {
         Self {
             forced_theme,
             theme,
+            instrument: Instrument::default(),
             playing: Playing::default(),
             mouse: Mouse::default(),
             glows: Glows::default(),
@@ -196,6 +202,13 @@ impl Root {
         }
     }
 
+    fn select_instrument(&mut self, instrument: Instrument, cx: &mut Context<Self>) {
+        if self.instrument != instrument {
+            self.instrument = instrument;
+            cx.notify();
+        }
+    }
+
     fn mouse_pressed(&mut self, note: Note, cx: &mut Context<Self>) {
         let changes = self.mouse.press(note, &mut self.playing);
         self.sound_mouse_changes(changes);
@@ -273,7 +286,14 @@ impl Render for Root {
                         &self.playing,
                         glowing_at.map(|now| (&self.glows, now)),
                         cx,
-                    )),
+                    ))
+                    .child(div().mt(px(NECK_GAP)).child(neck_view::neck(
+                        &theme,
+                        panel_width,
+                        &self.playing,
+                        self.instrument,
+                        cx,
+                    ))),
             )
             .child(
                 div()
