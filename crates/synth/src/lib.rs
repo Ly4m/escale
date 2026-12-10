@@ -15,6 +15,8 @@ use voice::{Params, Voice};
 pub enum Source {
     Mouse,
     Midi,
+    /// A lesson demo played by the app itself.
+    Demo,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,6 +281,25 @@ mod tests {
         synth.handle(down(Source::Midi, 64, 100));
         synth.handle(down(Source::Midi, 67, 100));
         synth.handle(Event::ReleaseAll(Source::Midi));
+        render(&mut synth, RELEASE_SECONDS + 0.05);
+        assert_eq!(synth.active_voices(), 1);
+        assert!(
+            synth
+                .voices
+                .iter()
+                .any(|v| v.is_key_down() && v.source == Source::Mouse)
+        );
+    }
+
+    #[test]
+    fn a_demo_key_up_does_not_release_a_mouse_voice_of_the_same_note() {
+        let mut synth = Synth::new(RATE);
+        synth.handle(down(Source::Mouse, 60, 100));
+        synth.handle(down(Source::Demo, 60, 100));
+        synth.handle(Event::Up {
+            source: Source::Demo,
+            note: Note::from_midi(60),
+        });
         render(&mut synth, RELEASE_SECONDS + 0.05);
         assert_eq!(synth.active_voices(), 1);
         assert!(
