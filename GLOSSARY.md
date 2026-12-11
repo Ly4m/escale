@@ -87,7 +87,7 @@ _Avoid_: Fret (a fret is only half of a position), location, spot
 ### Learning
 
 **Module**:
-One unit of the learning path, covering one subject: Notes, Intervalles, Gammes, Accords, Rythme. French: *module*.
+One unit of the learning path, covering one subject: Notes, Intervalles, Gammes, Accords, Tonalité et progressions, Rythme, in that order. French: *module*.
 _Avoid_: Chapter, course, unit; for code, always say "Rust module"
 
 **Completed module**:
