@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE jetable : plusieurs notes à la fois</title>
+<style>
+/* PROTOTYPE, THROWAWAY. Question (ticket "Showing several notes at once on the keyboard and the neck"):
+   how do the keyboard and the neck show a scale or a chord, as opposed to one held note?
+   Three structurally different variants (A, B, C), switch with the bottom bar or the arrow keys. No persistence, no sound. */
+:root{--bg:#fff;--ink:#17151a;--soft:#5d5862;--panel:#f6f3ef;--line:#e3ddd5;--coral:#ff7a59}
+*{box-sizing:border-box}
+body{margin:0 0 90px;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+.banner{background:#17151a;color:#fff;padding:8px 16px;font-size:13px}
+.banner b{color:#ffd24a}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;padding:3px;flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--ink);font:600 13px Inter,sans-serif;padding:0 12px;min-height:34px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.seg button:disabled{opacity:.35;cursor:default}
+h2{font:700 20px Sora,Inter,sans-serif;margin:0 0 4px}
+.sub{color:var(--soft);font-size:13px;margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;min-height:44px}
+.chip{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:12px;padding:4px 10px 4px 6px;background:var(--panel)}
+.chip i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px Inter;font-style:normal}
+.chip span{font-size:13px;line-height:1.2}
+.chip small{display:block;color:var(--soft)}
+svg{width:100%;display:block;overflow:visible}
+svg text{font-family:Inter,sans-serif;pointer-events:none}
+.hit{cursor:pointer}
+#neckwrap{margin-top:18px}
+.legend{font-size:13px;color:var(--soft);margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+#bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#17151a;color:#fff;border-radius:999px;padding:8px 14px;box-shadow:0 6px 24px #0006;font:600 14px Inter,sans-serif;z-index:9}
+#bar button{background:#fff2;color:#fff;border:0;border-radius:50%;width:34px;height:34px;font-size:16px;cursor:pointer}
+#bar span{min-width:230px;text-align:center}
+</style>
+</head>
+<body>
+<div class="banner"><b>PROTOTYPE jetable</b> : ticket « Showing several notes at once on the keyboard and the neck ». Clique une touche ou une case pour la « tenir » (halo) et vois comment elle cohabite avec la gamme ou l'accord.</div>
+<main>
+  <div class="row">
+    <div class="seg" id="kind" role="group" aria-label="Quoi afficher"></div>
+    <div class="seg" id="inst" role="group" aria-label="Instrument"></div>
+    <div class="seg" id="neckmode" role="group" aria-label="Manche"></div>
+    <button class="seg" id="clear" style="border:1.5px solid var(--line);background:none;border-radius:999px;min-height:40px;padding:0 14px;font:600 13px Inter;cursor:pointer">Relâcher tout</button>
+  </div>
+  <div class="seg" id="roots" role="group" aria-label="Fondamentale" style="margin-bottom:12px"></div>
+  <h2 id="title"></h2>
+  <p class="sub" id="sub"></p>
+  <div class="chips" id="chips"></div>
+  <svg id="kb" viewBox="0 0 1000 214"></svg>
+  <div id="neckwrap"><svg id="nk"></svg></div>
+  <p class="legend" id="legend"></p>
+</main>
+<div id="bar"><button id="prev" aria-label="Variante précédente">←</button><span id="vlabel"></span><button id="next" aria-label="Variante suivante">→</button></div>
+
+<script>
+/* ---------- théorie (écriture dans la tonalité, décidée au ticket « Spelling of notes inside a key ») ---------- */
+const LET = 'CDEFGAB', NAT = [0,2,4,5,7,9,11];
+const SOL = {C:'Do',D:'Ré',E:'Mi',F:'Fa',G:'Sol',A:'La',B:'Si'};
+const ACC = {'-1':'♭','0':'','1':'♯'};
+const pc = m => ((m % 12) + 12) % 12;
+// tonique par classe de hauteur : tonalités majeures, puis mineures (la mineure prend l'écriture de sa relative)
+const MAJ_ROOT = {0:['C',0],1:['D',-1],2:['D',0],3:['E',-1],4:['E',0],5:['F',0],6:['F',1],7:['G',0],8:['A',-1],9:['A',0],10:['B',-1],11:['B',0]};
+const MIN_ROOT = {0:['C',0],1:['C',1],2:['D',0],3:['D',1],4:['E',0],5:['F',0],6:['F',1],7:['G',0],8:['G',1],9:['A',0],10:['B',-1],11:['B',0]};
+const KINDS = {
+  maj:  {label:'Gamme majeure',        table:MAJ_ROOT, iv:[[0,0],[1,2],[2,4],[3,5],[4,7],[5,9],[6,11]], scale:true,  word:'majeur'},
+  min:  {label:'Gamme mineure',        table:MIN_ROOT, iv:[[0,0],[1,2],[2,3],[3,5],[4,7],[5,8],[6,10]], scale:true,  word:'mineur'},
+  cmaj: {label:'Accord majeur',        table:MAJ_ROOT, iv:[[0,0],[2,4],[4,7]],                           scale:false, word:'majeur'},
+  cmin: {label:'Accord mineur',        table:MIN_ROOT, iv:[[0,0],[2,3],[4,7]],                           scale:false, word:'mineur'},
+  c7:   {label:'Accord de 7e (dom.)',  table:MAJ_ROOT, iv:[[0,0],[2,4],[4,7],[6,10]],                    scale:false, word:'7'}
+};
+function accOf(letter, p){ const d = ((p - NAT[LET.indexOf(letter)]) % 12 + 12) % 12; return d <= 6 ? d : d - 12; }
+function members(kind, rootPc){
+  const K = KINDS[kind], [rl, ra] = K.table[rootPc], map = new Map();
+  K.iv.forEach(([steps, semis], i) => {
+    const l = LET[(LET.indexOf(rl) + steps) % 7], p = pc(rootPc + semis), a = accOf(l, p);
+    map.set(p, {deg: i + 1, sol: SOL[l] + ACC[a], let: l + ACC[a], root: i === 0});
+  });
+  return map;
+}
+function rootName(kind, rootPc){ const [l, a] = KINDS[kind].table[rootPc]; return {sol: SOL[l] + ACC[a], let: l + ACC[a]}; }
+
+/* ---------- doigté d'un accord : recherche brute, fenêtre de 4 cases ---------- */
+const INST = {
+  g: {label:'Guitare',   strings:[64,59,55,50,45,40]},   // corde aiguë en haut, comme une tablature
+  u: {label:'Ukulélé',   strings:[69,64,60,67]}
+};
+function fingering(mem, rootPc, strings){
+  const need = [...mem.keys()], minStrings = strings.length === 4 ? 4 : 4;
+  let best = null;
+  for (let w = 0; w <= 9; w++) {
+    const lo = w, hi = w + (w === 0 ? 4 : 3);
+    const opts = strings.map(base => {
+      const o = [null];
+      for (let f = 0; f <= 12; f++) if ((f === 0 || (f >= Math.max(lo, 1) && f <= hi)) && mem.has(pc(base + f))) o.push(f);
+      return o;
+    });
+    const pick = new Array(strings.length);
+    (function go(s){
+      if (s === strings.length) {
+        const sounding = pick.map((f, i) => f === null ? null : strings[i] + f).filter(x => x !== null);
+        if (sounding.length < minStrings) return;
+        if (!need.every(p => sounding.some(m => pc(m) === p))) return;
+        if (pc(Math.min(...sounding)) !== rootPc) return;
+        const fretted = pick.filter(f => f);
+        const span = fretted.length ? Math.max(...fretted) - Math.min(...fretted) : 0;
+        const score = [-Math.max(0, ...pick.map(f => f || 0)), sounding.length, -span];   // lowest on the neck first, then most strings, then tightest hand
+        const better = !best || score.some((v, i) => score.slice(0, i).every((u, j) => u === best.score[j]) && v > best.score[i]);
+        if (better) best = {frets: pick.slice(), score};
+        return;
+      }
+      for (const o of opts[s]) { pick[s] = o; go(s + 1); }
+    })(0);
+  }
+  return best && best.frets;
+}
+
+/* ---------- état ---------- */
+const S = {kind:'cmaj', root:0, inst:'g', neck:'all', variant: (new URLSearchParams(location.search).get('variant') || 'A').toUpperCase(), held:new Set()};
+const VARIANTS = {A:'A · Remplir : les notes prennent leur couleur, le reste s\'efface', B:'B · Pastilles : les touches restent neutres, des pastilles portent les degrés', C:'C · Fantômes : seules les notes existent, repère de fondamentale hors de la touche'};
+const hue = (p, held) => `hsl(${(p*30+8)%360} 55% ${held ? 58 : 68}%)`;
+const $ = id => document.getElementById(id);
+const INK = '#17151a';
+
+/* ---------- clavier ---------- */
+const KW = 1000, KH = 200, LO = 48, HI = 84, BLACK = [1,3,6,8,10];
+function drawKb(mem){
+  const whites = []; for (let m = LO; m <= HI; m++) if (!BLACK.includes(pc(m))) whites.push(m);
+  const ww = KW / whites.length, bw = ww * .6, bh = KH * .62, V = S.variant;
+  let defs = '<defs><filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter></defs>';
+  let under = '', keys = '', over = '';
+  const place = [];
+  whites.forEach((m, i) => place.push({m, x:i*ww, w:ww, h:KH, black:false}));
+  whites.forEach((m, i) => { const b = m + 1; if (b <= HI && BLACK.includes(pc(b))) place.push({m:b, x:(i+1)*ww - bw/2, w:bw, h:bh, black:true}); });
+  place.sort((a, b) => a.black - b.black);
+  for (const k of place) {
+    const p = pc(k.m), mem1 = mem.get(p), held = S.held.has(k.m), cx = k.x + k.w/2;
+    if (held) under += `<rect x="${k.x-4}" y="-4" width="${k.w+8}" height="${k.h+8}" rx="8" fill="${hue(p)}" filter="url(#blur)" opacity=".95"/>`;
+    let fill, stroke = k.black ? 'none' : '#e3ddd5', sw = 1.5, dash = '';
+    if (V === 'A') {
+      fill = mem1 ? hue(p, held) : (k.black ? '#4a454d' : '#ece7df');
+      if (mem1 && mem1.root) { stroke = INK; sw = 4; }
+    } else if (V === 'B') {
+      fill = held ? hue(p, true) : (k.black ? '#1d1a20' : '#fffdf9');
+    } else {
+      if (mem1) fill = hue(p, held);
+      else { fill = held ? hue(p, true) : 'transparent'; stroke = '#b9b2ba'; dash = 'stroke-dasharray="4 4"'; }
+    }
+    keys += `<rect class="hit" data-m="${k.m}" x="${k.x+1}" y="1" width="${k.w-2}" height="${k.h-2}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash}/>`;
+    if (mem1) {
+      const lowY = k.black ? bh - 8 : KH - 10;
+      if (V === 'A') {
+        const dark = k.black ? '#17151a' : '#17151a';
+        over += `<text x="${cx}" y="${lowY-14}" text-anchor="middle" font-size="${k.black?10:12}" font-weight="700" fill="${dark}">${mem1.sol}</text>`
+              + `<text x="${cx}" y="${lowY}" text-anchor="middle" font-size="${k.black?10:12}" fill="${dark}">${mem1.let}</text>`;
+        if (mem1.root) over += `<text x="${cx}" y="${k.black ? 16 : 22}" text-anchor="middle" font-size="12" font-weight="700" fill="${dark}">1</text>`;
+      } else if (V === 'B') {
+        const cy = k.black ? bh - 26 : KH - 40, r = mem1.root ? 18 : 13;
+        if (held) over += `<circle cx="${cx}" cy="${cy}" r="${r+7}" fill="${hue(p)}" filter="url(#blur)"/>`;
+        over += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${mem1.root ? INK : hue(p, held)}" stroke="${mem1.root ? '#fff' : 'none'}" stroke-width="2"/>`
+              + `<text x="${cx}" y="${cy+4.5}" text-anchor="middle" font-size="${mem1.root?14:12}" font-weight="700" fill="${mem1.root ? '#fff' : INK}">${mem1.deg}</text>`;
+      } else {
+        over += `<text x="${cx}" y="${k.black ? bh - 10 : KH - 12}" text-anchor="middle" font-size="13" font-weight="700" fill="${INK}">${mem1.deg}</text>`;
+        if (mem1.root) over += `<path d="M${cx-9} ${KH+14} L${cx+9} ${KH+14} L${cx} ${KH+2} Z" fill="${INK}"/>`;
+      }
+    } else if (V === 'B' && held) {
+      over += `<circle cx="${cx}" cy="${k.black ? bh - 26 : KH - 40}" r="8" fill="${hue(p, true)}"/>`;
+    }
+  }
+  $('kb').innerHTML = defs + under + keys + over;
+}
+
+/* ---------- manche ---------- */
+function drawNeck(mem, fing){
+  const st = INST[S.inst].strings, n = st.length, rowH = 40, top = 30, W = 1000, H = top + rowH * n + 14, V = S.variant;
+  const nut = 60, L = 925, fx = f => nut + L * (1 - 2 ** (-f/12)) / (1 - 2 ** (-12/12));
+  const cxOf = f => f === 0 ? 30 : (fx(f-1) + fx(f)) / 2, yOf = s => top + rowH * (s + .5);
+  const nk = $('nk'); nk.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  let s = '<defs><filter id="blur2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="6"/></filter></defs>';
+  s += `<rect x="${nut}" y="${top}" width="${L}" height="${rowH*n}" fill="#efe3d0" rx="4"/>`;
+  for (let f = 0; f <= 12; f++) {
+    s += `<line x1="${fx(f)}" x2="${fx(f)}" y1="${top}" y2="${top+rowH*n}" stroke="${f===0?INK:'#a99a87'}" stroke-width="${f===0?4:1.5}"/>`;
+    if (f) s += `<text x="${cxOf(f)}" y="18" text-anchor="middle" font-size="12" fill="#5d5862">${f}</text>`;
+  }
+  for (let i = 0; i < n; i++) s += `<line x1="${nut}" x2="${nut+L}" y1="${yOf(i)}" y2="${yOf(i)}" stroke="#8a8178" stroke-width="${1.2 + (i/n)*1.4}"/>`;
+  let under = '', marks = '', hits = '';
+  for (let i = 0; i < n; i++) {
+    if (fing && fing[i] === null) marks += `<text x="30" y="${yOf(i)+5}" text-anchor="middle" font-size="16" fill="#5d5862">×</text>`;
+    for (let f = 0; f <= 12; f++) {
+      const m = st[i] + f, p = pc(m), mem1 = mem.get(p), x = cxOf(f), y = yOf(i), held = S.held.has(m);
+      hits += `<rect class="hit" data-m="${m}" x="${f===0?8:fx(f-1)}" y="${y-rowH/2}" width="${f===0?44:fx(f)-fx(f-1)}" height="${rowH}" fill="transparent"/>`;
+      if (held) under += `<circle cx="${x}" cy="${y}" r="21" fill="${hue(p)}" filter="url(#blur2)"/>`;
+      if (!mem1) { if (held) marks += `<circle cx="${x}" cy="${y}" r="9" fill="${hue(p, true)}"/>`; continue; }
+      const chosen = !fing || fing[i] === f, op = chosen ? 1 : .22, r0 = mem1.root ? 15 : 12;
+      if (V === 'A') {
+        marks += `<g opacity="${op}"><circle cx="${x}" cy="${y}" r="${r0}" fill="${hue(p, held)}" stroke="${mem1.root?INK:'none'}" stroke-width="3.5"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" font-weight="700" fill="${INK}">${mem1.let}</text></g>`;
+      } else if (V === 'B') {
+        marks += `<g opacity="${op}"><circle cx="${x}" cy="${y}" r="${mem1.root?15:12}" fill="${mem1.root ? INK : '#fff'}" stroke="${hue(p, held)}" stroke-width="${mem1.root?0:4}"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${mem1.root ? '#fff' : INK}">${mem1.deg}</text></g>`;
+      } else {
+        const sq = mem1.root ? `<rect x="${x-14}" y="${y-14}" width="28" height="28" rx="3" fill="${hue(p, held)}" stroke="${INK}" stroke-width="2.5"/>` : `<circle cx="${x}" cy="${y}" r="12" fill="${hue(p, held)}"/>`;
+        marks += `<g opacity="${op}">${sq}<text x="${x}" y="${y+4.5}" text-anchor="middle" font-size="12" font-weight="700" fill="${INK}">${mem1.deg}</text></g>`;
+      }
+    }
+  }
+  nk.innerHTML = s + under + marks + hits;
+}
+
+/* ---------- page ---------- */
+function build(){
+  $('kind').innerHTML = Object.entries(KINDS).map(([k, v]) => `<button data-kind="${k}" aria-pressed="${S.kind===k}">${v.label}</button>`).join('');
+  $('inst').innerHTML = Object.entries(INST).map(([k, v]) => `<button data-inst="${k}" aria-pressed="${S.inst===k}">${v.label}</button>`).join('');
+  const chord = !KINDS[S.kind].scale;
+  $('neckmode').innerHTML = `<button data-neck="all" aria-pressed="${S.neck==='all'||!chord}">Toutes les cases</button><button data-neck="one" ${chord?'':'disabled'} aria-pressed="${chord && S.neck==='one'}">Un doigté</button>`;
+  $('roots').innerHTML = [...Array(12).keys()].map(p => { const n = rootName(S.kind, p); return `<button data-root="${p}" aria-pressed="${S.root===p}">${n.sol} / ${n.let}</button>`; }).join('');
+  render();
+}
+function render(){
+  const mem = members(S.kind, S.root), K = KINDS[S.kind], rn = rootName(S.kind, S.root), chord = !K.scale;
+  const fing = chord && S.neck === 'one' ? fingering(mem, S.root, INST[S.inst].strings) : null;
+  $('title').textContent = `${K.scale ? 'Gamme' : 'Accord'} ${rn.sol} ${K.word}  (${rn.let})`;
+  $('sub').textContent = [...mem.values()].map(v => `${v.sol} (${v.let})`).join('  ·  ');
+  $('chips').innerHTML = S.variant === 'A' ? '' : [...mem.entries()].map(([p, v]) =>
+    `<div class="chip"><i style="background:${hue(p)}">${v.deg}</i><span><b>${v.sol}</b> / ${v.let}<small>${v.root ? 'fondamentale' : 'degré ' + v.deg}</small></span></div>`).join('');
+  drawKb(mem); drawNeck(mem, fing);
+  $('vlabel').textContent = VARIANTS[S.variant];
+  const held = [...S.held];
+  $('legend').textContent = (held.length ? `Notes tenues : ${held.length}. ` : 'Aucune note tenue. ') +
+    (S.variant === 'A' ? 'Fondamentale = contour noir épais + « 1 ». Le halo des notes tenues passe derrière la touche.' :
+     S.variant === 'B' ? 'Fondamentale = grosse pastille noire. Le halo entoure la touche tenue (et la pastille, si c\'en est une).' :
+     'Fondamentale = triangle sous la touche (clavier), carré (manche). Les notes hors gamme sont en pointillé; une note tenue hors gamme se remplit quand même.') +
+    (fing ? ' Manche : un seul doigté calculé, les autres positions restent en filigrane; × = corde non jouée.' : '');
+  document.querySelectorAll('#bar').forEach(() => {});
+  history.replaceState(null, '', `?variant=${S.variant}`);
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-kind],[data-inst],[data-neck],[data-root],[data-m],#clear,#prev,#next');
+  if (!t) return;
+  if (t.dataset.kind) { S.kind = t.dataset.kind; build(); }
+  else if (t.dataset.inst) { S.inst = t.dataset.inst; build(); }
+  else if (t.dataset.neck) { S.neck = t.dataset.neck; build(); }
+  else if (t.dataset.root) { S.root = +t.dataset.root; build(); }
+  else if (t.dataset.m) { const m = +t.dataset.m; S.held.has(m) ? S.held.delete(m) : S.held.add(m); render(); }
+  else if (t.id === 'clear') { S.held.clear(); render(); }
+  else cycle(t.id === 'next' ? 1 : -1);
+});
+function cycle(d){ const ks = Object.keys(VARIANTS); S.variant = ks[(ks.indexOf(S.variant) + d + ks.length) % ks.length]; render(); }
+document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') cycle(1); if (e.key === 'ArrowLeft') cycle(-1); });
+if (!VARIANTS[S.variant]) S.variant = 'A';
+if (typeof document.getElementById === 'function' && $('kb')) build();
+</script>
+</body>
+</html>
