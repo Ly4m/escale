@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE jetable : formes de quiz</title>
+<style>
+/* PROTOTYPE, THROWAWAY (ticket "Quiz forms beyond 'trouve la note'"). The logic lives in the first <script id="engine"> (pure, no DOM);
+   the rest of the page is a thin shell. No persistence, no sound. */
+:root{--ink:#17151a;--soft:#5d5862;--panel:#f6f3ef;--line:#e3ddd5;--accent:#ff7a59}
+*{box-sizing:border-box}
+body{margin:0 0 40px;font:15px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:#fff}
+.banner{background:#17151a;color:#fff;padding:8px 16px;font-size:13px}.banner b{color:#ffd24a}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+h1{font:700 22px Sora,Inter,sans-serif;margin:0 0 4px}h2{font:700 16px Sora,Inter,sans-serif;margin:0 0 8px}
+.q{color:var(--soft);margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1.5px solid var(--line);border-radius:18px;padding:3px;margin:0 8px 8px 0;background:#fff}
+.seg button{border:0;background:none;font:600 13px Inter;padding:0 11px;min-height:32px;border-radius:999px;cursor:pointer;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.lbl{display:block;font-size:12px;color:var(--soft);margin:4px 0 2px}
+.ask{font:700 24px/1.2 Sora,Inter,sans-serif;min-height:58px}
+.fb{min-height:48px;font-weight:600}
+.fb.ok{color:#1b7a3a}.fb.no{color:#b3261e}
+.stats{display:flex;gap:22px;color:var(--soft);font-size:13px;margin-top:6px}.stats b{display:block;color:var(--ink);font-size:20px}
+.btn{border:1.5px solid var(--ink);background:#fff;color:var(--ink);font:600 14px Inter;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;margin:0 6px 6px 0}
+.btn.fill{background:var(--ink);color:#fff}.btn:disabled{opacity:.35;cursor:default}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:14px}dt{color:var(--soft)}dd{margin:0;font-weight:600}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tabs button{border:1.5px solid var(--line);background:#fff;border-radius:10px;font:600 13px Inter;padding:6px 10px;cursor:pointer}
+.tabs button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
+.walk p{font-size:14px;color:var(--soft);margin:0 0 8px}
+.new{background:#fff3b0}
+svg{width:100%;display:block}svg text{font-family:Inter,sans-serif;pointer-events:none}.k{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="banner"><b>PROTOTYPE jetable</b> : comment se comportent les quiz dont la réponse n'est pas une seule note ? Joue au clavier ci-dessous, change les règles à droite, ou suis un scénario guidé.</div>
+<main>
+<section>
+  <h1>Formes de quiz</h1>
+  <p class="q">Question posée : une réponse faite de plusieurs notes (ensemble ou une par une, dans l'ordre ou non), comment on corrige une réponse à moitié juste, et ce que deviennent la série et le choix « où répondre ».</p>
+  <div class="card">
+    <span class="lbl">Forme de quiz</span><div class="seg" id="forms"></div><button class="btn" id="again">Nouvelle question</button>
+    <div class="ask" id="ask"></div>
+    <div class="choices" id="choices"></div>
+    <svg id="kb" viewBox="0 0 1000 170"></svg>
+    <div style="margin-top:8px"><button class="btn fill" id="validate">Valider</button><button class="btn" id="clearhold">Effacer ma sélection</button></div>
+    <div class="fb" id="fb" aria-live="polite"></div>
+    <div class="stats"><div><b id="sOk">0</b>sans faute</div><div><b id="sAll">0</b>questions</div><div><b id="sRun">0</b>série</div><div><b id="sBest">0</b>record</div></div>
+  </div>
+</section>
+<aside>
+  <div class="card"><h2>Les règles à tester</h2>
+    <span class="lbl">Plusieurs notes à la fois (accord)</span><div class="seg" id="pEntry"></div>
+    <span class="lbl">Une fausse note dans une suite ou un accord</span><div class="seg" id="pWrong"></div>
+    <span class="lbl">Comment la série compte</span><div class="seg" id="pStreak"></div>
+  </div>
+  <div class="card"><h2>État</h2><dl id="state"></dl></div>
+  <div class="card walk"><h2>Scénarios guidés</h2><div class="tabs" id="tabs"></div><div id="walk"></div></div>
+</aside>
+</main>
+
+<script id="engine">
+/* ===== moteur pur : aucune référence au DOM ===== */
+const Quiz = (() => {
+  const pc = m => ((m % 12) + 12) % 12;
+  const SHARP = ['Do','Do♯','Ré','Ré♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
+  const FLAT  = ['Do','Ré♭','Ré','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si'];
+  const ENG   = ['C','C♯/D♭','D','D♯/E♭','E','F','F♯/G♭','G','G♯/A♭','A','A♯/B♭','B'];
+  const name = p => SHARP[p] === FLAT[p] ? SHARP[p] : `${SHARP[p]} / ${FLAT[p]}`;
+  // tonique de chaque tonalité majeure, écriture décidée au ticket de l'écriture dans la tonalité
+  const MAJ_NAME = ['Do','Ré♭','Ré','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'];
+  const MIN_NAME = ['Do','Do♯','Ré','Ré♯','Mi','Fa','Fa♯','Sol','Sol♯','La','Si♭','Si'];
+  const INTERVALS = ['unisson','seconde mineure','seconde majeure','tierce mineure','tierce majeure','quarte juste','triton','quinte juste','sixte mineure','sixte majeure','septième mineure','septième majeure','octave'];
+  const MAJ = [0,2,4,5,7,9,11], MIN = [0,2,3,5,7,8,10];
+  const set = (...xs) => new Set(xs.map(pc));
+  const pick = (rng, xs) => xs[Math.floor(rng() * xs.length)];
+
+  const FORMS = {
+    above:    {label:'Intervalle au-dessus d\'une note', kind:'single'},
+    nameint:  {label:'Nommer l\'intervalle',            kind:'buttons'},
+    chord:    {label:'Jouer l\'accord',                 kind:'set'},
+    scale:    {label:'Jouer la gamme',                  kind:'seq'},
+    degree:   {label:'Jouer un degré',                  kind:'single'},
+    prog:     {label:'Jouer la progression',            kind:'seq'},
+    relative: {label:'Tonalité relative',               kind:'single'}
+  };
+
+  function triad(root, minor){ return set(root, root + (minor ? 3 : 4), root + 7); }
+
+  function make(form, rng, fixed = {}) {
+    const root = fixed.root ?? Math.floor(rng() * 12);
+    if (form === 'above') {
+      const n = fixed.n ?? 1 + Math.floor(rng() * 12);
+      return {form, kind:'single', prompt:`Joue la ${INTERVALS[n]} au-dessus de ${name(root)}.`, shownRoot: root, steps:[{need:set(root + n)}]};
+    }
+    if (form === 'nameint') {
+      const n = fixed.n ?? 1 + Math.floor(rng() * 12), pool = [n];
+      while (pool.length < 4) { const c = 1 + Math.floor(rng() * 12); if (!pool.includes(c)) pool.push(c); }
+      pool.sort((a, b) => a - b);
+      return {form, kind:'buttons', prompt:`Quel est cet intervalle : ${name(root)} puis ${name(root + n)} ?`, shownRoot: root, choices: pool.map(i => INTERVALS[i]), answer: pool.indexOf(n), steps:[{need:new Set()}]};
+    }
+    if (form === 'chord') {
+      const q = fixed.q ?? pick(rng, ['M','m','7']);
+      const need = q === 'M' ? triad(root, false) : q === 'm' ? triad(root, true) : set(root, root + 4, root + 7, root + 10);
+      const nm = q === 'M' ? 'majeur' : q === 'm' ? 'mineur' : 'de septième';
+      return {form, kind:'set', prompt:`Joue l'accord ${name(root)} ${nm} (toutes ses notes).`, shownRoot: root, steps:[{need}]};
+    }
+    if (form === 'scale') {
+      const minor = fixed.minor ?? rng() < .4, iv = minor ? MIN : MAJ, base = minor ? MIN_NAME : MAJ_NAME;
+      const notes = iv.map(i => pc(root + i)).concat(pc(root));
+      return {form, kind:'seq', prompt:`Joue la gamme de ${base[root]} ${minor ? 'mineur' : 'majeur'}, dans l'ordre, jusqu'à l'octave.`, shownRoot: root, steps: notes.map(p => ({need:new Set([p])}))};
+    }
+    if (form === 'degree') {
+      const d = fixed.d ?? 2 + Math.floor(rng() * 6);
+      return {form, kind:'single', prompt:`Joue le ${d}${d === 1 ? 'er' : 'e'} degré de ${MAJ_NAME[root]} majeur.`, steps:[{need:set(root + MAJ[d - 1])}]};
+    }
+    if (form === 'prog') {
+      const seq = fixed.seq ?? [[0,false],[3,false],[4,false],[0,false]], names = ['I','ii','iii','IV','V','vi','vii°'];
+      const label = seq.map(([d, m]) => names[d]).join('-');
+      return {form, kind:'seq', prompt:`Joue ${label} en ${MAJ_NAME[root]} majeur, un accord après l'autre.`, shownRoot: root,
+        steps: seq.map(([d]) => { const r = pc(root + MAJ[d]), minor = [1,2,5].includes(d); return {need: triad(r, minor), chord: true}; })};
+    }
+    // relative
+    return {form:'relative', kind:'single', prompt:`Quelle est la relative mineure de ${MAJ_NAME[root]} majeur ? Joue sa fondamentale.`, steps:[{need:set(root + 9)}]};
+  }
+
+  const fresh = stats => ({q:null, step:0, got:new Set(), hold:new Set(), wrong:0, status:'idle', last:null, stats: stats || {right:0, attempts:0, streak:0, best:0}});
+  function start(st, q){ return {...st, q, step:0, got:new Set(), hold:new Set(), wrong:0, status:'asking', last:{type:'new'}}; }
+
+  function bump(st, policy, ok) {           // met à jour la série et les comptes
+    const s = {...st.stats};
+    if (ok) { s.streak += 1; s.best = Math.max(s.best, s.streak); } else s.streak = 0;
+    return s;
+  }
+  function complete(st, policy) {
+    const s = {...st.stats}; s.attempts += 1;
+    const clean = st.wrong === 0;
+    if (clean) s.right += 1;
+    if (policy.streak === 'question') { if (clean) { s.streak += 1; s.best = Math.max(s.best, s.streak); } else s.streak = 0; }
+    return {...st, status:'found', stats:s};
+  }
+  function stepDone(st, policy) {
+    const next = {...st, step: st.step + 1, got:new Set(), hold:new Set()};
+    return next.step === st.q.steps.length ? complete(next, policy) : {...next, last:{type:'step', step: st.step}};
+  }
+  function wrongHit(st, policy, played, extra = {}) {
+    let s = {...st, wrong: st.wrong + 1, last:{type:'wrong', played, ...extra}, hold:new Set()};
+    if (policy.streak === 'note') s = {...s, stats: {...s.stats, streak: 0}};
+    if (policy.onWrong === 'restart' && st.q.kind !== 'single') { s = {...s, step:0, got:new Set()}; s.last.restarted = true; }
+    return s;
+  }
+  // une note jouée (classe de hauteur) ; renvoie le nouvel état
+  function press(st, p, policy) {
+    if (st.status !== 'asking' || st.q.kind === 'buttons') return st;
+    const step = st.q.steps[st.step], together = policy.entry === 'together' && step.need.size > 1;
+    if (together) { const hold = new Set(st.hold); hold.has(p) ? hold.delete(p) : hold.add(p); return {...st, hold, last:{type:'hold'}}; }
+    if (!step.need.has(p)) return wrongHit(st, policy, p);
+    if (st.got.has(p)) return {...st, last:{type:'again', played:p}};
+    const got = new Set(st.got); got.add(p);
+    let s = {...st, got, last:{type:'note', played:p}};
+    if (policy.streak === 'note') s = {...s, stats: bump(s, policy, true)};
+    return got.size === step.need.size ? stepDone(s, policy) : s;
+  }
+  function validate(st, policy) {           // seulement pour « toutes ensemble »
+    if (st.status !== 'asking' || !st.hold.size) return st;
+    const need = st.q.steps[st.step].need, missing = [...need].filter(p => !st.hold.has(p)), extra = [...st.hold].filter(p => !need.has(p));
+    if (!missing.length && !extra.length) return stepDone({...st, got:new Set(need)}, policy);
+    return wrongHit(st, policy, null, {missing, extra});
+  }
+  function choose(st, i, policy) {
+    if (st.status !== 'asking' || st.q.kind !== 'buttons') return st;
+    return i === st.q.answer ? complete({...st, last:{type:'note', played:null}}, policy) : wrongHit(st, policy, null, {choice:i});
+  }
+  return {pc, name, FORMS, make, fresh, start, press, validate, choose, MAJ_NAME, INTERVALS};
+})();
+</script>
+
+<script>
+/* ===== page : fine couche autour du moteur ===== */
+const $ = id => document.getElementById(id);
+const rng = Math.random;
+let policy = {entry:'one', onWrong:'keep', streak:'question'};
+let form = 'chord', st = Quiz.fresh();
+const hue = p => `hsl(${(p * 30 + 8) % 360} 55% 68%)`;
+const BLACK = [1,3,6,8,10];
+
+function newQ(fixed) { st = Quiz.start(st, Quiz.make(form, rng, fixed)); render(); }
+function mark(f){ policy = {...policy, ...f}; if (policy.entry === 'one') st = {...st, hold:new Set()}; render(); }
+
+function seg(id, items, current, on){
+  $(id).innerHTML = items.map(([k, l]) => `<button data-k="${k}" aria-pressed="${current === k}">${l}</button>`).join('');
+  $(id).onclick = e => { const b = e.target.closest('button'); if (b) on(b.dataset.k); };
+}
+function describe(){
+  const q = st.q, l = st.last || {};
+  if (!q) return ['', ''];
+  if (st.status === 'found') {
+    const clean = st.wrong === 0;
+    return [clean ? 'Juste, sans faute !' : `Trouvé, mais avec ${st.wrong} faute${st.wrong > 1 ? 's' : ''} : la série retombe à 0.`, clean ? 'ok' : 'no'];
+  }
+  if (l.type === 'wrong') {
+    let t = '';
+    if (l.missing || l.extra) t = `Pas encore : ${l.extra.length ? 'en trop ' + l.extra.map(Quiz.name).join(', ') : ''}${l.extra.length && l.missing.length ? '; ' : ''}${l.missing.length ? 'il manque ' + l.missing.map(Quiz.name).join(', ') : ''}. Ta sélection est effacée.`;
+    else if (l.choice !== undefined) t = `Non, ce n'est pas la ${q.choices[l.choice]}. Réessaie.`;
+    else t = `Non, ça c'est ${Quiz.name(l.played)}. ${l.restarted ? 'Tout recommence depuis le début.' : 'Ce que tu as trouvé reste acquis, réessaie.'}`;
+    return [t, 'no'];
+  }
+  if (l.type === 'note') return ['Juste, continue.', 'ok'];
+  if (l.type === 'step') return ['Accord complet. Passe au suivant.', 'ok'];
+  if (l.type === 'again') return [`${Quiz.name(l.played)} est déjà trouvée.`, ''];
+  return ['', ''];
+}
+function drawKb(){
+  const lo = 60, hi = 83, whites = []; for (let m = lo; m <= hi; m++) if (!BLACK.includes(Quiz.pc(m))) whites.push(m);
+  const ww = 1000 / whites.length, bw = ww * .6, bh = 100;
+  const step = st.q && st.status === 'asking' ? st.q.steps[st.step] : null, found = new Set(st.got);
+  if (st.status === 'found' && st.q) st.q.steps.forEach(s => s.need.forEach(p => found.add(p)));
+  const draw = (m, x, w, h, black) => {
+    const p = Quiz.pc(m), isGot = found.has(p), isHold = st.hold.has(p), isRoot = st.q && st.q.shownRoot === p && st.q.form !== 'scale' && st.q.form !== 'prog';
+    const fill = isGot ? hue(p) : isHold ? '#ffe9a8' : black ? '#1d1a20' : '#fffdf9';
+    const wrongKey = st.last && st.last.type === 'wrong' && st.last.played === p;
+    return `<rect class="k" data-m="${m}" x="${x+1}" y="1" width="${w-2}" height="${h-2}" rx="5" fill="${fill}" stroke="${wrongKey ? '#b3261e' : '#d8d1c6'}" stroke-width="${wrongKey ? 4 : 1.5}"/>`
+      + (isRoot ? `<circle cx="${x+w/2}" cy="${h-16}" r="7" fill="#17151a"/>` : '');
+  };
+  let s = '';
+  whites.forEach((m, i) => s += draw(m, i * ww, ww, 170, false));
+  whites.forEach((m, i) => { const b = m + 1; if (b <= hi && BLACK.includes(Quiz.pc(b))) s += draw(b, (i + 1) * ww - bw / 2, bw, bh, true); });
+  $('kb').innerHTML = s;
+}
+function render(){
+  const q = st.q;
+  $('ask').textContent = q ? q.prompt : 'Choisis une forme et appuie sur « Nouvelle question ».';
+  $('choices').innerHTML = q && q.kind === 'buttons' ? q.choices.map((c, i) => `<button class="btn" data-c="${i}" ${st.status === 'found' ? 'disabled' : ''}>${c}</button>`).join('') : '';
+  const [t, cls] = describe(); $('fb').textContent = t; $('fb').className = 'fb ' + cls;
+  const together = q && policy.entry === 'together' && st.status === 'asking' && q.steps[st.step].need.size > 1;
+  $('validate').style.display = $('clearhold').style.display = together ? '' : 'none';
+  $('kb').style.opacity = q && q.kind === 'buttons' ? .35 : 1;
+  drawKb();
+  $('sOk').textContent = st.stats.right; $('sAll').textContent = st.stats.attempts; $('sRun').textContent = st.stats.streak; $('sBest').textContent = st.stats.best;
+  const need = q ? [...q.steps[Math.min(st.step, q.steps.length - 1)].need] : [];
+  $('state').innerHTML = !q ? '<dt>Aucune question</dt><dd>-</dd>' : `
+    <dt>Forme</dt><dd>${Quiz.FORMS[q.form].label} (${{single:'une note',set:'plusieurs notes',seq:'une suite',buttons:'boutons'}[q.kind]})</dd>
+    <dt>Étape</dt><dd>${Math.min(st.step + 1, q.steps.length)} / ${q.steps.length}${st.status === 'found' ? ' (terminé)' : ''}</dd>
+    <dt>Notes de cette étape</dt><dd>${need.length ? need.map(Quiz.name).join(', ') : 'réponse par boutons'}</dd>
+    <dt>Déjà trouvées</dt><dd>${st.got.size ? [...st.got].map(Quiz.name).join(', ') : '-'}</dd>
+    <dt>Sélection en cours</dt><dd>${st.hold.size ? [...st.hold].map(Quiz.name).join(', ') : '-'}</dd>
+    <dt>Fautes sur cette question</dt><dd>${st.wrong}</dd>
+    <dt>Où répondre</dt><dd>${q.kind === 'buttons' ? 'boutons (pas de choix de méthode)' : 'clavier, manche ou clavier MIDI'}</dd>`;
+  seg('forms', Object.entries(Quiz.FORMS).map(([k, v]) => [k, v.label]), form, k => { form = k; newQ(); });
+  seg('pEntry', [['one','Une par une'],['together','Toutes ensemble, puis Valider']], policy.entry, k => mark({entry:k}));
+  seg('pWrong', [['keep','Le juste reste acquis'],['restart','Tout recommence']], policy.onWrong, k => mark({onWrong:k}));
+  seg('pStreak', [['question','Par question sans faute'],['note','Par note juste de suite']], policy.streak, k => mark({streak:k}));
+}
+$('kb').onclick = e => { const k = e.target.closest('.k'); if (k) { st = Quiz.press(st, Quiz.pc(+k.dataset.m), policy); render(); } };
+$('choices').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { st = Quiz.choose(st, +b.dataset.c, policy); render(); } };
+$('validate').onclick = () => { st = Quiz.validate(st, policy); render(); };
+$('clearhold').onclick = () => { st = {...st, hold:new Set()}; render(); };
+$('again').onclick = () => newQ();
+
+/* ===== scénarios guidés ===== */
+const P = n => ({label: Quiz.name(n), act: () => { st = Quiz.press(st, n, policy); }});
+const Pw = n => ({label: Quiz.name(n) + ' (fausse)', act: () => { st = Quiz.press(st, n, policy); }});
+const VALID = {label:'Valider', act: () => { st = Quiz.validate(st, policy); }};
+const SCEN = [
+  {t:'Accord, note par note', d:'Accord de Sol majeur (Sol Si Ré), notes une par une. Joue une fausse note au milieu : ce qui était juste reste acquis, et la série retombe à 0 à la fin même si tu termines.',
+   setup:() => { policy = {entry:'one', onWrong:'keep', streak:'question'}; form = 'chord'; newQ({root:7, q:'M'}); },
+   steps:[P(7), Pw(5), P(11), P(2)]},
+  {t:'Gamme avec erreur (recommence)', d:'Gamme de Do majeur, règle « tout recommence ». Une fausse note au 4e degré renvoie au premier : regarde « Étape » dans l\'état.',
+   setup:() => { policy = {entry:'one', onWrong:'restart', streak:'question'}; form = 'scale'; newQ({root:0, minor:false}); },
+   steps:[P(0), P(2), P(4), Pw(7), P(0), P(2), P(4), P(5), P(7), P(9), P(11), P(0)]},
+  {t:'Accord, toutes ensemble', d:'Accord de Do majeur en bloc : tu sélectionnes les notes (comme si tu les tenais ensemble), puis Valider. Une note en trop et une qui manque sont dites, puis la sélection est effacée.',
+   setup:() => { policy = {entry:'together', onWrong:'keep', streak:'question'}; form = 'chord'; newQ({root:0, q:'M'}); },
+   steps:[P(0), P(4), P(9), VALID, P(0), P(4), P(7), VALID]},
+  {t:'Progression I-IV-V-I', d:'Do majeur, accords note par note. Une fausse note dans V : avec « le juste reste acquis » seul l\'accord en cours est touché.',
+   setup:() => { policy = {entry:'one', onWrong:'keep', streak:'question'}; form = 'prog'; newQ({root:0}); },
+   steps:[P(0), P(4), P(7), P(5), P(9), P(0), P(7), Pw(6), P(11), P(2), P(0), P(4), P(7)]},
+  {t:'Série par note', d:'Même accord, règle « série par note juste de suite » : la série monte à chaque note juste et retombe à 0 à la fausse note, pas seulement à la fin de la question.',
+   setup:() => { policy = {entry:'one', onWrong:'keep', streak:'note'}; form = 'chord'; st = Quiz.fresh(); newQ({root:7, q:'M'}); },
+   steps:[P(7), P(11), Pw(1), P(2)]}
+];
+let cur = 0;
+function walk(i){
+  cur = i; SCEN[i].setup();
+  $('tabs').innerHTML = SCEN.map((s, j) => `<button data-i="${j}" aria-pressed="${j === i}">${s.t}</button>`).join('');
+  $('walk').innerHTML = `<p>${SCEN[i].d}</p>` + SCEN[i].steps.map((s, j) => `<button class="btn" data-s="${j}">${j + 1}. ${s.label}</button>`).join('');
+}
+$('tabs').onclick = e => { const b = e.target.closest('[data-i]'); if (b) walk(+b.dataset.i); };
+$('walk').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { SCEN[cur].steps[+b.dataset.s].act(); render(); } };
+walk(0);
+</script>
+</body>
+</html>
