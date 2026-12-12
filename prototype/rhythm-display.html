@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE jetable : montrer un rythme</title>
+<style>
+/* PROTOTYPE, THROWAWAY (ticket "Showing a rhythm on screen"). Three structurally different variants (A, B, C),
+   switch with the bottom bar or the arrow keys. 4/4, down to the eighth note, no staff. No persistence. */
+:root{--ink:#17151a;--soft:#5d5862;--panel:#f6f3ef;--line:#e3ddd5;--accent:#ff7a59}
+*{box-sizing:border-box}
+body{margin:0 0 100px;font:15px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:#fff}
+.banner{background:#17151a;color:#fff;padding:8px 16px;font-size:13px}.banner b{color:#ffd24a}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1.5px solid var(--line);border-radius:18px;padding:3px}
+.seg button{border:0;background:none;font:600 13px Inter;padding:0 12px;min-height:32px;border-radius:999px;cursor:pointer;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.btn{border:1.5px solid var(--ink);background:var(--ink);color:#fff;font:600 14px Inter;min-height:40px;padding:0 18px;border-radius:999px;cursor:pointer}
+h2{font:700 18px Sora,Inter,sans-serif;margin:14px 0 8px}
+svg{width:100%;display:block;background:var(--panel);border-radius:14px}svg text{font-family:Inter,sans-serif}
+.legend{font-size:13px;color:var(--soft);margin-top:10px}
+#bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#17151a;color:#fff;border-radius:999px;padding:8px 14px;box-shadow:0 6px 24px #0006;font:600 14px Inter}
+#bar button{background:#fff2;color:#fff;border:0;border-radius:50%;width:34px;height:34px;font-size:16px;cursor:pointer}
+#bar span{min-width:250px;text-align:center}
+</style>
+</head>
+<body>
+<div class="banner"><b>PROTOTYPE jetable</b> : ticket « Showing a rhythm on screen ». Choisis un rythme, appuie sur Jouer (avec le son), et compare les trois variantes.</div>
+<main>
+  <div class="row"><button class="btn" id="play">▶ Jouer</button><div class="seg" id="bpm"></div><div class="seg" id="ctx"></div></div>
+  <div class="row"><div class="seg" id="rhythms"></div></div>
+  <div class="row"><div class="seg" id="count"></div><div class="seg" id="names"></div></div>
+  <h2 id="title"></h2>
+  <svg id="stage" viewBox="0 0 1000 250"></svg>
+  <p class="legend" id="legend"></p>
+</main>
+<div id="bar"><button id="prev" aria-label="Variante précédente">←</button><span id="vlabel"></span><button id="next" aria-label="Variante suivante">→</button></div>
+<script>
+// une mesure = 8 croches. [durée en croches, silence ?]
+const R = {
+  'Noires':             [[2],[2],[2],[2]],
+  'Blanches':           [[4],[4]],
+  'Ronde':              [[8]],
+  'Croches':            [[1],[1],[1],[1],[2],[2]],
+  'Soupirs':            [[2],[2,1],[2],[2,1]],
+  'Mélange':            [[2],[1],[1],[2,1],[1],[1]],
+  'Syncope douce':      [[1],[2],[1],[2],[1,1],[1]]
+};
+const NAME = {8:['ronde','pause'],4:['blanche','demi-pause'],2:['noire','soupir'],1:['croche','demi-soupir']};
+const COUNT = ['1','et','2','et','3','et','4','et'];
+const VARIANTS = {A:'A · Blocs : la largeur est la durée', B:'B · Symboles : les vraies figures, sans portée', C:'C · Cases : 8 croches comme une boîte à rythmes'};
+const S = {r:'Mélange', bpm:80, ctx:'demo', count:'on', names:'on', variant:(new URLSearchParams(location.search).get('variant')||'A').toUpperCase(), playing:null, pos:-1};
+const $ = id => document.getElementById(id);
+const events = () => { let t = 0; return R[S.r].map(([len, rest]) => { const e = {t, len, rest: !!rest}; t += len; return e; }); };
+
+const X0 = 40, W = 920, X = t => X0 + W * t / 8, INK = '#17151a', ACC = '#ff7a59';
+const active = e => S.pos >= e.t && S.pos < e.t + e.len;
+
+function grid(y1, y2){ let s = ''; for (let b = 0; b <= 4; b++) s += `<line x1="${X(b*2)}" x2="${X(b*2)}" y1="${y1}" y2="${y2}" stroke="${b===0||b===4?INK:'#c9c0b4'}" stroke-width="${b===0||b===4?3:1.5}"/>`; return s; }
+function countRow(y){ if (S.count === 'off') return ''; return COUNT.map((c, i) => `<text x="${X(i+.5)}" y="${y}" text-anchor="middle" font-size="${i%2?14:20}" font-weight="${i%2?400:700}" fill="${S.pos>=i&&S.pos<i+1?ACC:i%2?'#8a8178':INK}">${c}</text>`).join(''); }
+const label = (e, x, y) => S.names === 'on' ? `<text x="${x}" y="${y}" text-anchor="middle" font-size="13" fill="#5d5862">${NAME[e.len][e.rest?1:0]}</text>` : '';
+const head = () => S.playing ? `<line x1="${X(S.pos)}" x2="${X(S.pos)}" y1="20" y2="200" stroke="${ACC}" stroke-width="3"/>` : '';
+
+const draw = {
+  A(){ let s = grid(50, 160);
+    for (const e of events()) { const x = X(e.t)+4, w = X(e.t+e.len)-X(e.t)-8, on = active(e);
+      s += e.rest ? `<rect x="${x}" y="70" width="${w}" height="70" rx="10" fill="none" stroke="${on?ACC:'#8a8178'}" stroke-width="2.5" stroke-dasharray="7 6"/>`
+                  : `<rect x="${x}" y="70" width="${w}" height="70" rx="10" fill="${on?ACC:INK}"/>`;
+      s += label(e, x + w/2, 182); }
+    return s + countRow(216) + head(); },
+  B(){ let s = `<line x1="${X0}" x2="${X0+W}" y1="130" y2="130" stroke="#8a8178" stroke-width="1.5"/>` + grid(100, 160);
+    const ev = events(), y = 130;
+    for (let i = 0; i < ev.length; i++) { const e = ev[i], x = X(e.t) + 34, c = active(e) ? ACC : INK;
+      if (e.rest) {
+        if (e.len === 8) s += `<rect x="${X(4)-16}" y="${y}" width="32" height="12" fill="${c}"/>`;
+        else if (e.len === 4) s += `<rect x="${x-16}" y="${y-12}" width="32" height="12" fill="${c}"/>`;
+        else if (e.len === 2) s += `<path d="M${x-6} ${y-34} L${x+8} ${y-16} Q${x-6} ${y-4} ${x+8} ${y+14} Q${x-10} ${y+6} ${x+2} ${y+28}" fill="none" stroke="${c}" stroke-width="5" stroke-linejoin="round"/>`;
+        else s += `<circle cx="${x-7}" cy="${y-13}" r="6" fill="${c}"/><path d="M${x-7} ${y-9} Q${x+3} ${y-7} ${x+10} ${y-18} L${x-2} ${y+22}" fill="none" stroke="${c}" stroke-width="3.5"/>`;
+      } else {
+        const hollow = e.len >= 4;
+        s += `<ellipse cx="${x}" cy="${y}" rx="14" ry="10" transform="rotate(-20 ${x} ${y})" fill="${hollow?'#f6f3ef':c}" stroke="${c}" stroke-width="3.5"/>`;
+        if (e.len < 8) s += `<line x1="${x+12}" x2="${x+12}" y1="${y-4}" y2="${y-60}" stroke="${c}" stroke-width="3.5"/>`;
+        if (e.len === 1) {   // croches : liées deux par deux dans le temps, sinon crochet
+          const n = ev[i+1], beamed = n && !n.rest && n.len === 1 && e.t % 2 === 0;
+          const prev = ev[i-1], tail = prev && !prev.rest && prev.len === 1 && e.t % 2 === 1;
+          if (beamed) s += `<line x1="${x+12}" x2="${X(n.t)+46}" y1="${y-57}" y2="${y-57}" stroke="${c}" stroke-width="8"/>`;
+          else if (!tail) s += `<path d="M${x+12} ${y-60} q22 14 10 36" fill="none" stroke="${c}" stroke-width="3.5"/>`;
+        }
+      }
+      s += label(e, x, 188);
+    }
+    return s + countRow(222) + head(); },
+  C(){ let s = '';
+    const cell = W / 8;
+    for (const e of events()) for (let k = 0; k < e.len; k++) {
+      const t = e.t + k, x = X(t) + 6, w = cell - 12, cur = S.pos >= t && S.pos < t + 1, onset = k === 0 && !e.rest;
+      s += `<rect x="${x}" y="60" width="${w}" height="100" rx="14" fill="${onset?INK:e.rest?'#fff':'#c9c0b4'}" stroke="${cur?ACC:t%2===0?INK:'#c9c0b4'}" stroke-width="${cur?7:t%2===0?2.5:1.5}"/>`;
+      if (!e.rest && k > 0) s += `<rect x="${X(t)-8}" y="98" width="${w/2+16}" height="24" fill="#c9c0b4"/>`;
+    }
+    for (const e of events()) s += label(e, X(e.t + e.len/2), 186);
+    return s + countRow(220); }
+};
+const LEGEND = {
+  A:'Plein = on joue, tirets = silence. La largeur dit la durée. Proche de la barre d\'un séquenceur, loin d\'une partition.',
+  B:'Les figures qu\'on lit partout (ronde, blanche, noire, croche et silences), posées à leur place dans le temps, sur une seule ligne.',
+  C:'Une case = une croche. Noir = attaque, gris = on tient, blanc = silence. C\'est la vue « steps » du Circuit Tracks.'
+};
+
+function render(){
+  $('title').textContent = S.ctx === 'demo' ? `Démo de leçon : ${S.r.toLowerCase()}` : 'Question de quiz : tape ce rythme';
+  $('stage').innerHTML = draw[S.variant]();
+  $('vlabel').textContent = VARIANTS[S.variant];
+  $('legend').textContent = LEGEND[S.variant];
+}
+function seg(id, items, key){
+  $(id).innerHTML = items.map(([v, l]) => `<button data-v="${v}" aria-pressed="${String(S[key])===String(v)}">${l}</button>`).join('');
+  $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; S[key] = key === 'bpm' ? +b.dataset.v : b.dataset.v;
+    if (key === 'ctx') { S.count = S.ctx === 'quiz' ? 'off' : 'on'; S.names = S.count; }
+    stop(); build(); };
+}
+function build(){
+  seg('bpm', [[60,'Lent 60'],[80,'Moyen 80'],[100,'Vif 100']], 'bpm');
+  seg('ctx', [['demo','Démo de leçon'],['quiz','Question de quiz']], 'ctx');
+  seg('rhythms', Object.keys(R).map(k => [k, k]), 'r');
+  seg('count', [['on','Compte affiché'],['off','Sans compte']], 'count');
+  seg('names', [['on','Noms des figures'],['off','Sans noms']], 'names');
+  render();
+}
+
+/* son + tête de lecture */
+let ac = null;
+function blip(at, f, dur, vol){ const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + .02); S.nodes.push(o); }
+function stop(){ if (S.playing) cancelAnimationFrame(S.playing); (S.nodes || []).forEach(o => { try { o.stop(); } catch (e) {} }); S.nodes = []; S.playing = null; S.pos = -1; $('play').textContent = '▶ Jouer'; }
+function play(){
+  if (S.playing) { stop(); render(); return; }
+  ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); S.nodes = [];
+  const eighth = 60 / S.bpm / 2;
+  for (let b = 0; b < 4; b++) blip(b * 2 * eighth, b === 0 ? 1600 : 1100, .05, .12);       // métronome
+  for (const e of events()) if (!e.rest) blip(e.t * eighth, 330, e.len * eighth * .9, .35);  // le rythme
+  const t0 = performance.now(); $('play').textContent = '■ Arrêter';
+  const tick = now => { S.pos = (now - t0) / 1000 / eighth; if (S.pos >= 8) { stop(); render(); return; } render(); S.playing = requestAnimationFrame(tick); };
+  S.playing = requestAnimationFrame(tick);
+}
+$('play').onclick = play;
+function cycle(d){ const k = Object.keys(VARIANTS); S.variant = k[(k.indexOf(S.variant) + d + k.length) % k.length]; history.replaceState(null, '', `?variant=${S.variant}`); render(); }
+$('prev').onclick = () => cycle(-1); $('next').onclick = () => cycle(1);
+document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') cycle(1); if (e.key === 'ArrowLeft') cycle(-1); });
+if (!VARIANTS[S.variant]) S.variant = 'A';
+build();
+</script>
+</body>
+</html>
