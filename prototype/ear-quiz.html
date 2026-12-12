@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE jetable : quiz à l'oreille</title>
+<style>
+/* PROTOTYPE, THROWAWAY (ticket "Ear quiz"). Logic in the pure <script id="engine">; sound and page are a thin shell. No persistence. */
+:root{--ink:#17151a;--soft:#5d5862;--panel:#f6f3ef;--line:#e3ddd5}
+*{box-sizing:border-box}
+body{margin:0 0 40px;font:15px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:#fff}
+.banner{background:#17151a;color:#fff;padding:8px 16px;font-size:13px}.banner b{color:#ffd24a}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+h1{font:700 22px Sora,Inter,sans-serif;margin:0 0 4px}h2{font:700 16px Sora,Inter,sans-serif;margin:0 0 8px}
+.q{color:var(--soft);margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1.5px solid var(--line);border-radius:18px;padding:3px;margin:0 8px 8px 0;background:#fff}
+.seg button{border:0;background:none;font:600 13px Inter;padding:0 11px;min-height:32px;border-radius:999px;cursor:pointer;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.lbl{display:block;font-size:12px;color:var(--soft);margin:4px 0 2px}
+.ask{font:700 24px/1.2 Sora,Inter,sans-serif;min-height:34px;margin:4px 0 10px}
+.btn{border:1.5px solid var(--ink);background:#fff;color:var(--ink);font:600 14px Inter;min-height:40px;padding:0 15px;border-radius:999px;cursor:pointer;margin:0 6px 6px 0}
+.btn.fill{background:var(--ink);color:#fff}.btn:disabled{opacity:.3;cursor:default;text-decoration:line-through}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.choices .btn{margin:0;min-height:44px}
+.fb{min-height:48px;font-weight:600}.fb.ok{color:#1b7a3a}.fb.no{color:#b3261e}
+.stats{display:flex;gap:22px;flex-wrap:wrap;color:var(--soft);font-size:13px;margin-top:6px}.stats b{display:block;color:var(--ink);font-size:20px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:14px}dt{color:var(--soft)}dd{margin:0;font-weight:600}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tabs button{border:1.5px solid var(--line);background:#fff;border-radius:10px;font:600 13px Inter;padding:6px 10px;cursor:pointer}
+.tabs button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
+.walk p{font-size:14px;color:var(--soft);margin:0 0 8px}
+</style>
+</head>
+<body>
+<div class="banner"><b>PROTOTYPE jetable</b> : comment se déroule un quiz à l'oreille ? Mets le son, écoute, réponds avec les boutons, et change les règles à droite.</div>
+<main>
+<section>
+  <h1>Quiz à l'oreille</h1>
+  <p class="q">Question posée : qu'est-ce qui est joué, comment on le réécoute, quels boutons, que se passe-t-il après une mauvaise réponse, et la série est-elle partagée avec les quiz joués ?</p>
+  <div class="card">
+    <span class="lbl">Forme</span><div class="seg" id="kinds"></div>
+    <span class="lbl">Niveau (ce que le cours a déjà vu)</span><div class="seg" id="levels"></div>
+    <button class="btn" id="again">Nouvelle question</button>
+    <div class="ask" id="ask"></div>
+    <button class="btn fill" id="replay">▶ Écouter</button><button class="btn" id="slow">▶ Plus lentement</button>
+    <div class="choices" id="choices"></div>
+    <div class="fb" id="fb" aria-live="polite"></div>
+    <div class="stats"><div><b id="sOk">0</b>sans faute</div><div><b id="sAll">0</b>questions</div><div><b id="sRun">0</b>série</div><div><b id="sBest">0</b>record</div></div>
+    <div style="margin-top:10px"><span class="lbl">Simuler un quiz joué (au clavier) à côté</span>
+      <button class="btn" id="simOk">Question jouée sans faute</button><button class="btn" id="simNo">Question jouée avec faute</button></div>
+  </div>
+</section>
+<aside>
+  <div class="card"><h2>Les règles à tester</h2>
+    <span class="lbl">Ce qui est joué (intervalle)</span><div class="seg" id="pInt"></div>
+    <span class="lbl">Ce qui est joué (accord)</span><div class="seg" id="pCho"></div>
+    <span class="lbl">Après une mauvaise réponse</span><div class="seg" id="pWrong"></div>
+    <span class="lbl">Au début d'une question</span><div class="seg" id="pAuto"></div>
+    <span class="lbl">La série</span><div class="seg" id="pShare"></div>
+  </div>
+  <div class="card"><h2>État</h2><dl id="state"></dl></div>
+  <div class="card walk"><h2>Scénarios guidés</h2><div class="tabs" id="tabs"></div><div id="walk"></div></div>
+</aside>
+</main>
+
+<script id="engine">
+/* ===== moteur pur : aucune référence au DOM ni au son ===== */
+const Ear = (() => {
+  const INTERVALS = ['unisson','seconde mineure','seconde majeure','tierce mineure','tierce majeure','quarte juste','triton','quinte juste','sixte mineure','sixte majeure','septième mineure','septième majeure','octave'];
+  const CHORDS = {M:['majeur',[0,4,7]], m:['mineur',[0,3,7]], dim:['diminué',[0,3,6]], aug:['augmenté',[0,4,8]], maj7:['majeur 7',[0,4,7,11]], d7:['7 de dominante',[0,4,7,10]], m7:['mineur 7',[0,3,7,10]]};
+  const LEVELS = {
+    interval: [[3,4], [3,4,7,12], [3,4,5,6,7,12], [1,2,3,4,5,6,7,12], [1,2,3,4,5,6,7,8,9,10,11,12]],
+    chord:    [['M','m'], ['M','m','dim','aug'], ['M','m','dim','aug','maj7','d7','m7']]
+  };
+  const NAME = {interval: n => INTERVALS[n], chord: k => 'accord ' + CHORDS[k][0]};
+  const pick = (rng, xs) => xs[Math.floor(rng() * xs.length)];
+
+  function make(kind, level, rng, fixed = {}) {
+    const root = fixed.root ?? 55 + Math.floor(rng() * 12), keys = LEVELS[kind][level];
+    const key = fixed.key ?? pick(rng, keys);
+    const offsets = kind === 'interval' ? [0, key] : CHORDS[key][1];
+    return {kind, level, root, key, notes: offsets.map(o => root + o), choices: keys.map(k => ({key:k, label: kind === 'interval' ? INTERVALS[k] : CHORDS[k][0]}))};
+  }
+  const zero = () => ({right:0, attempts:0, streak:{ear:0, played:0, shared:0}, best:{ear:0, played:0, shared:0}});
+  const fresh = stats => ({q:null, wrong:0, off:new Set(), status:'idle', last:null, stats: stats || zero()});
+  const start = (st, q) => ({...st, q, wrong:0, off:new Set(), status:'asking', last:{type:'new'}});
+  function bump(stats, who, clean) {              // les trois compteurs avancent ; la règle ne choisit que celui qu'on regarde
+    const s = {...stats, streak:{...stats.streak}, best:{...stats.best}};
+    for (const w of [who, 'shared']) {
+      s.streak[w] = clean ? s.streak[w] + 1 : 0;
+      s.best[w] = Math.max(s.best[w], s.streak[w]);
+    }
+    return s;
+  }
+  function answer(st, key) {
+    if (st.status !== 'asking' || st.off.has(key)) return st;
+    if (key === st.q.key) {
+      const clean = st.wrong === 0, stats = bump({...st.stats, attempts: st.stats.attempts + 1, right: st.stats.right + (clean ? 1 : 0)}, 'ear', clean);
+      return {...st, status:'found', stats, last:{type:'right', chosen:key}};
+    }
+    const off = new Set(st.off); off.add(key);
+    return {...st, wrong: st.wrong + 1, off, last:{type:'wrong', chosen:key}};
+  }
+  // une question jouée, simulée à côté : elle fait avancer la série commune
+  const playedQuestion = (st, clean) => ({...st, stats: bump(st.stats, 'played', clean)});
+  const shown = (st, shared) => { const w = shared ? 'shared' : 'ear'; return {streak: st.stats.streak[w], best: st.stats.best[w]}; };
+  return {INTERVALS, CHORDS, LEVELS, NAME, make, fresh, start, answer, playedQuestion, shown};
+})();
+</script>
+
+<script>
+/* ===== page + son ===== */
+const $ = id => document.getElementById(id);
+let rules = {int:'melodic', cho:'block', wrong:'both', auto:'on', share:'shared'};
+let kind = 'interval', level = 1, st = Ear.fresh();
+let ac = null;
+function audio(){ if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); return ac; }
+function tone(m, at, dur){
+  const a = audio(); if (!a) return; const t = a.currentTime + at, f = 440 * 2 ** ((m - 69) / 12);
+  const g = a.createGain(), lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(4000, f * 5);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  [['triangle', 1], ['sine', .6]].forEach(([ty, v]) => { const o = a.createOscillator(), vv = a.createGain(); o.type = ty; o.frequency.value = f; vv.gain.value = v; o.connect(vv); vv.connect(lp); o.start(t); o.stop(t + dur + .05); });
+  lp.connect(g); g.connect(a.destination);
+}
+// joue une liste de notes selon le mode ; renvoie la durée totale (s)
+function playNotes(notes, mode, speed = 1){
+  const gap = .7 * speed, hold = 1.6;
+  if (mode === 'melodic') { notes.forEach((m, i) => tone(m, i * gap, hold)); return (notes.length - 1) * gap + hold; }
+  if (mode === 'block')   { notes.forEach(m => tone(m, 0, hold + .6)); return hold + .6; }
+  notes.forEach((m, i) => tone(m, i * gap * .55, hold)); return (notes.length - 1) * gap * .55 + hold;   // arpège
+}
+function playQuestion(q, speed = 1){
+  const mode = q.kind === 'interval' ? rules.int : rules.cho;
+  if (mode === 'both') {                                   // melodic/arpeggio puis ensemble
+    const first = q.kind === 'interval' ? 'melodic' : 'arp', d = playNotes(q.notes, first, speed);
+    setTimeout(() => playNotes(q.notes, 'block', speed), (d + .25) * 1000); return;
+  }
+  playNotes(q.notes, mode, speed);
+}
+function playKey(key){        // pour réécouter ce que le learner a répondu, sur la même fondamentale
+  const q = st.q, notes = q.kind === 'interval' ? [q.root, q.root + key] : q.root === null ? [] : Ear.CHORDS[key][1].map(o => q.root + o);
+  playQuestion({...q, notes});
+}
+const label = (q, key) => q.choices.find(c => c.key === key).label;
+
+function newQ(fixed){ st = Ear.start(st, Ear.make(kind, level, Math.random, fixed)); render(); if (rules.auto === 'on') playQuestion(st.q); }
+function fb(){
+  const q = st.q, l = st.last || {}; if (!q) return ['', ''];
+  if (l.type === 'right') return [st.wrong === 0 ? 'Juste, sans faute !' : `Juste, mais avec ${st.wrong} faute${st.wrong > 1 ? 's' : ''} : la série retombe à 0.`, st.wrong === 0 ? 'ok' : 'no'];
+  if (l.type === 'wrong') return [`Non, ce n'est pas ${label(q, l.chosen)}. ${{both:'Tu as entendu ton choix, puis la bonne réponse sonne comme ça.', right:'Voici la bonne réponse.', none:'Réécoute et réessaie.'}[rules.wrong]}`, 'no'];
+  return ['', ''];
+}
+function render(){
+  const q = st.q, [t, cls] = fb();
+  $('ask').textContent = q ? (q.kind === 'interval' ? 'Quel est cet intervalle ?' : 'Quelle est la couleur de cet accord ?') : '';
+  $('choices').innerHTML = q ? q.choices.map(c => `<button class="btn" data-k="${c.key}" ${st.status === 'found' || st.off.has(c.key) ? 'disabled' : ''}>${c.label}</button>`).join('') : '';
+  $('fb').textContent = t; $('fb').className = 'fb ' + cls;
+  const v = Ear.shown(st, rules.share === 'shared');
+  $('sOk').textContent = st.stats.right; $('sAll').textContent = st.stats.attempts; $('sRun').textContent = v.streak; $('sBest').textContent = v.best;
+  const s = st.stats;
+  $('state').innerHTML = !q ? '<dt>Aucune question</dt><dd>-</dd>' : `
+    <dt>Forme</dt><dd>${q.kind === 'interval' ? 'Intervalle' : 'Accord'}, niveau ${q.level + 1}</dd>
+    <dt>Boutons proposés</dt><dd>${q.choices.length}</dd>
+    <dt>Fautes sur cette question</dt><dd>${st.wrong}</dd>
+    <dt>Boutons écartés</dt><dd>${st.off.size ? [...st.off].map(k => label(q, k)).join(', ') : '-'}</dd>
+    <dt>Série (oreille seule)</dt><dd>${s.streak.ear}</dd><dt>Série (jouée seule)</dt><dd>${s.streak.played}</dd><dt>Série commune</dt><dd>${s.streak.shared}</dd>`;
+  const seg = (id, items, cur, on) => { $(id).innerHTML = items.map(([k, l]) => `<button data-k="${k}" aria-pressed="${cur === k}">${l}</button>`).join(''); $(id).onclick = e => { const b = e.target.closest('button'); if (b) on(b.dataset.k); }; };
+  seg('kinds', [['interval','Intervalle'],['chord','Accord']], kind, k => { kind = k; level = Math.min(level, Ear.LEVELS[k].length - 1); newQ(); });
+  seg('levels', Ear.LEVELS[kind].map((ks, i) => [String(i), `${i + 1} (${ks.length} boutons)`]), String(level), k => { level = +k; newQ(); });
+  seg('pInt', [['melodic','Une note après l\'autre'],['block','Les deux ensemble'],['both','L\'un puis l\'autre']], rules.int, k => { rules.int = k; render(); });
+  seg('pCho', [['block','Toutes ensemble'],['arp','En arpège'],['both','Arpège puis ensemble']], rules.cho, k => { rules.cho = k; render(); });
+  seg('pWrong', [['both','Ton choix, puis la bonne'],['right','La bonne seulement'],['none','Rien, on réécoute']], rules.wrong, k => { rules.wrong = k; render(); });
+  seg('pAuto', [['on','Joué tout de suite'],['off','J\'appuie sur Écouter']], rules.auto, k => { rules.auto = k; render(); });
+  seg('pShare', [['shared','Commune avec les quiz joués'],['separate','Séparée (oreille seule)']], rules.share, k => { rules.share = k; render(); });
+}
+function choose(key){
+  const before = st; st = Ear.answer(st, key); render();
+  if (st === before || !st.q) return;
+  if (st.last.type === 'wrong') {
+    if (rules.wrong === 'both') { playKey(key); setTimeout(() => playQuestion(st.q), 3200); }
+    else if (rules.wrong === 'right') playQuestion(st.q);
+  }
+}
+$('choices').onclick = e => { const b = e.target.closest('[data-k]'); if (b) choose(b.dataset.k === String(+b.dataset.k) ? +b.dataset.k : b.dataset.k); };
+$('replay').onclick = () => st.q && playQuestion(st.q);
+$('slow').onclick = () => st.q && playQuestion(st.q, 1.8);
+$('again').onclick = () => newQ();
+$('simOk').onclick = () => { st = Ear.playedQuestion(st, true); render(); };
+$('simNo').onclick = () => { st = Ear.playedQuestion(st, false); render(); };
+
+/* ===== scénarios guidés ===== */
+const SC = [
+  {t:'Mauvaise réponse, on réécoute', d:'Une tierce majeure (Do-Mi) au niveau 2. Réponds « quinte juste » : selon la règle choisie à droite, tu entends ton choix puis la bonne réponse, ou la bonne seulement. Le bouton choisi se barre.',
+   setup:() => { rules = {...rules, wrong:'both', share:'shared'}; kind = 'interval'; level = 1; st = Ear.fresh(); st = Ear.start(st, Ear.make('interval', 1, Math.random, {root:60, key:4})); render(); },
+   steps:[['Écouter', () => playQuestion(st.q)], ['Répondre quinte juste (fausse)', () => choose(7)], ['Répondre tierce majeure (juste)', () => choose(4)]]},
+  {t:'Série commune ou séparée', d:'Passe la règle « La série » de l\'un à l\'autre pendant le scénario : une question jouée avec faute coupe la série commune, mais pas la série de l\'oreille.',
+   setup:() => { rules = {...rules, share:'shared'}; kind = 'chord'; level = 0; st = Ear.fresh(); st = Ear.start(st, Ear.make('chord', 0, Math.random, {root:60, key:'m'})); render(); },
+   steps:[['Écouter', () => playQuestion(st.q)], ['Répondre mineur (juste)', () => choose('m')], ['Quiz joué avec faute (simulé)', () => { st = Ear.playedQuestion(st, false); render(); }], ['Nouvel accord', () => { st = Ear.start(st, Ear.make('chord', 0, Math.random, {root:62, key:'M'})); render(); }], ['Répondre majeur (juste)', () => choose('M')]]},
+  {t:'Les sept accords', d:'Niveau 3 : sept boutons. Un accord de septième de dominante (Do Mi Sol Si♭). Essaie de le trouver par élimination : chaque fausse réponse barre un bouton et compte une faute.',
+   setup:() => { rules = {...rules, wrong:'right'}; kind = 'chord'; level = 2; st = Ear.fresh(); st = Ear.start(st, Ear.make('chord', 2, Math.random, {root:60, key:'d7'})); render(); },
+   steps:[['Écouter', () => playQuestion(st.q)], ['Répondre majeur 7 (faux)', () => choose('maj7')], ['Répondre mineur 7 (faux)', () => choose('m7')], ['Répondre 7 de dominante (juste)', () => choose('d7')]]}
+];
+let cur = 0;
+function walk(i){ cur = i; SC[i].setup(); $('tabs').innerHTML = SC.map((s, j) => `<button data-i="${j}" aria-pressed="${j === i}">${s.t}</button>`).join('');
+  $('walk').innerHTML = `<p>${SC[i].d}</p>` + SC[i].steps.map(([l], j) => `<button class="btn" data-s="${j}">${j + 1}. ${l}</button>`).join(''); }
+$('tabs').onclick = e => { const b = e.target.closest('[data-i]'); if (b) walk(+b.dataset.i); };
+$('walk').onclick = e => { const b = e.target.closest('[data-s]'); if (b) SC[cur].steps[+b.dataset.s][1](); };
+walk(0);
+</script>
+</body>
+</html>
